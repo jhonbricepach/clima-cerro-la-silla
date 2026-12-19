@@ -31,6 +31,19 @@
   footer{padding:10px 16px 24px;color:var(--suave);font-size:12px;line-height:1.6}
   footer a{color:var(--agua)}
   #aviso{padding:18px 16px;color:var(--suave)}
+
+  .abajo{display:flex;gap:18px;flex-wrap:wrap;padding:4px 16px 0;align-items:flex-start}
+  .bloque{flex:1 1 300px;min-width:0}
+  .bloque h2{margin:0 0 8px;font-size:13px;font-weight:650;letter-spacing:.02em;
+    text-transform:uppercase;color:var(--suave)}
+  .tarjetas{display:flex;flex-wrap:wrap;gap:8px}
+  .t{flex:1 1 92px;min-width:92px;border:1px solid var(--borde);border-left:3px solid #2f9e6b;
+    border-radius:8px;padding:8px 10px;background:#fbfdfe}
+  .t .v{font-size:clamp(15px,4vw,18px);font-weight:650;line-height:1.2}
+  .t .e{font-size:11px;color:var(--suave);margin-top:2px}
+  .fuentep{margin:8px 0 0;font-size:11.5px;color:var(--suave);line-height:1.5}
+  #sat{display:block;width:100%;max-width:320px;height:auto;aspect-ratio:1/1;
+    border:1px solid var(--borde);border-radius:10px;background:#0b1118}
 </style>
 </head>
 <body>
@@ -49,6 +62,19 @@
 
 <div id="lectura"></div>
 <div id="aviso" hidden></div>
+
+<section class="abajo">
+  <div class="bloque" id="esoCaja" hidden>
+    <h2>Medido ahora en el cerro</h2>
+    <div class="tarjetas" id="eso"></div>
+    <p class="fuentep" id="esoT"></p>
+  </div>
+  <div class="bloque" id="satCaja" hidden>
+    <h2>Satélite</h2>
+    <canvas id="sat" width="320" height="320"></canvas>
+    <p class="fuentep" id="satT"></p>
+  </div>
+</section>
 
 <footer>
   Cinco días, hora a hora. Promedio de tres modelos: ECMWF, GFS y CMA, de
@@ -162,35 +188,65 @@ function esDeDia(f){
 
 function sol(c,x,y,r){
   c.save(); c.translate(x,y);
-  c.strokeStyle='#f0a500'; c.lineWidth=Math.max(1.3,r*.18); c.lineCap='round';
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    c.beginPath(); c.moveTo(Math.cos(a)*r*1.3,Math.sin(a)*r*1.3);
-    c.lineTo(Math.cos(a)*r*1.8,Math.sin(a)*r*1.8); c.stroke();
+  // un halo suave alrededor, para que no sea un circulo plano pegado al fondo
+  const h=c.createRadialGradient(0,0,r*.7,0,0,r*2.3);
+  h.addColorStop(0,'rgba(255,206,60,.40)'); h.addColorStop(1,'rgba(255,206,60,0)');
+  c.fillStyle=h; c.beginPath(); c.arc(0,0,r*2.3,0,7); c.fill();
+  // rayos largos y cortos alternados: queda menos rigido que ocho iguales
+  c.strokeStyle='#f0a500'; c.lineCap='round';
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6, largo=i%2===0;
+    c.lineWidth=Math.max(1.1,r*(largo?.17:.12));
+    c.beginPath();
+    c.moveTo(Math.cos(a)*r*1.32,Math.sin(a)*r*1.32);
+    c.lineTo(Math.cos(a)*r*(largo?1.95:1.65),Math.sin(a)*r*(largo?1.95:1.65));
+    c.stroke();
   }
-  c.fillStyle='#ffd21e'; c.beginPath(); c.arc(0,0,r,0,7); c.fill();
-  c.strokeStyle='#f0a500'; c.lineWidth=Math.max(1,r*.14); c.stroke();
+  const g=c.createRadialGradient(-r*.32,-r*.36,r*.08,0,0,r);
+  g.addColorStop(0,'#fff3b0'); g.addColorStop(.55,'#ffd21e'); g.addColorStop(1,'#f3a416');
+  c.fillStyle=g; c.beginPath(); c.arc(0,0,r,0,7); c.fill();
   c.restore();
 }
 // El creciente se hace con dos circulos y relleno "par-impar": el de adentro queda
 // hueco. Antes se borraba con destination-out, que abre un agujero de verdad en el
 // dibujo y deja ver lo que haya debajo.
-function luna(c,x,y,r,tono){
+function luna(c,x,y,r,tono,halo){
   c.save(); c.translate(x,y);
-  c.fillStyle=tono||'#e6ecf5';
+  if(halo){
+    const h=c.createRadialGradient(0,0,r*.8,0,0,r*2.6);
+    h.addColorStop(0,'rgba(214,230,255,.22)'); h.addColorStop(1,'rgba(214,230,255,0)');
+    c.fillStyle=h; c.beginPath(); c.arc(0,0,r*2.6,0,7); c.fill();
+  }
+  c.fillStyle=tono||'#eef3fa';
   c.beginPath();
   c.arc(0,0,r,0,Math.PI*2);
   c.arc(r*.52,-r*.3,r*.9,0,Math.PI*2);
   c.fill('evenodd');
   c.restore();
 }
-function nube(c,x,y,r,tono){
-  c.save(); c.translate(x,y); c.fillStyle=tono||'#b8c6d4';
+// Cinco bultos en vez de tres, con el borde de abajo recto y un degradado de arriba
+// (claro) hacia abajo (gris): es lo que hace que parezca una nube y no tres circulos.
+function nube(c,x,y,r,tono,sombra){
+  c.save(); c.translate(x,y);
+  const base=tono||'#b8c6d4';
+  const g=c.createLinearGradient(0,-r*1.15,0,r*.7);
+  g.addColorStop(0,'#ffffff'); g.addColorStop(.42,base); g.addColorStop(1,mezcla(base,-26));
+  c.fillStyle=sombra===false?base:g;
   c.beginPath();
-  c.arc(-r*.75,r*.12,r*.62,0,7); c.arc(0,-r*.3,r*.85,0,7); c.arc(r*.8,r*.1,r*.6,0,7);
-  c.rect(-r*.78,r*.05,r*1.6,r*.62);
+  c.arc(-r*.95,r*.18,r*.50,0,7);
+  c.arc(-r*.46,r*.00,r*.70,0,7);
+  c.arc( r*.10,-r*.30,r*.86,0,7);
+  c.arc( r*.72,r*.02,r*.64,0,7);
+  c.arc( r*1.12,r*.22,r*.44,0,7);
+  c.rect(-r*.98,r*.14,r*2.12,r*.52);
   c.fill();
   c.restore();
+}
+// Aclara u oscurece un color #rrggbb en d puntos, para los degradados de las nubes
+function mezcla(hex,d){
+  const n=parseInt(hex.slice(1),16);
+  const c=[(n>>16)&255,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)));
+  return 'rgb('+c[0]+','+c[1]+','+c[2]+')';
 }
 function gotas(c,x,y,r,nieve){
   c.save(); c.translate(x,y);
@@ -264,6 +320,13 @@ function sembrarNubes(){
     nubesVivas.push({x:Math.random(), y:.12+Math.random()*.40, r:14+Math.random()*26,
                      v:.4+Math.random()*.9, o:.35+Math.random()*.45});
 }
+// Una fila de cerros, con el perfil dado en fracciones del ancho y del alto
+function cerros(c,tono,pts){
+  c.fillStyle=tono;
+  c.beginPath(); c.moveTo(0,CH);
+  for(const p of pts) c.lineTo(p[0]*CW, p[1]*CH);
+  c.lineTo(CW,CH); c.closePath(); c.fill();
+}
 // Que parte del dia (o de la noche) va corrida, para poner el sol o la luna en su arco
 function arco(f){
   const s=SOL[f.toDateString()];
@@ -307,7 +370,7 @@ function pintaCielo(t){
   }
 
   const ax=CW*(.08+u*.84), ay=CH*(.72-Math.sin(u*Math.PI)*.52);
-  if(dia) sol(cc,ax,ay,15); else luna(cc,ax,ay,12);
+  if(dia) sol(cc,ax,ay,15); else luna(cc,ax,ay,12,'#eef3fa',true);
 
   // Las nubes derivan con el viento de verdad. Open-Meteo da la direccion de donde
   // VIENE el viento, asi que se mueven hacia el lado contrario.
@@ -323,17 +386,29 @@ function pintaCielo(t){
   }
   cc.globalAlpha=1;
 
-  // La silueta del cerro, con las cupulas en la cumbre
-  cc.fillStyle=dia?'#6b5a4a':'#141922';
-  cc.beginPath(); cc.moveTo(0,CH);
-  cc.lineTo(0,CH*.80); cc.lineTo(CW*.16,CH*.70); cc.lineTo(CW*.31,CH*.78);
-  cc.lineTo(CW*.46,CH*.56); cc.lineTo(CW*.58,CH*.68); cc.lineTo(CW*.74,CH*.60);
-  cc.lineTo(CW*.88,CH*.74); cc.lineTo(CW,CH*.67); cc.lineTo(CW,CH);
-  cc.closePath(); cc.fill();
-  cc.fillStyle=dia?'#e9e4dc':'#38414e';
-  const qx=CW*.46, qy=CH*.56;
-  cc.beginPath(); cc.arc(qx,qy-3,7,Math.PI,0); cc.fill(); cc.fillRect(qx-7,qy-3,14,4);
-  cc.beginPath(); cc.arc(qx+26,qy+4,4.5,Math.PI,0); cc.fill(); cc.fillRect(qx+21.5,qy+4,9,3);
+  // Una neblina baja en el horizonte: separa los cerros del cielo y da profundidad
+  const neb=cc.createLinearGradient(0,CH*.46,0,CH*.78);
+  neb.addColorStop(0,'rgba(255,255,255,0)');
+  neb.addColorStop(1,dia?'rgba(226,238,250,.55)':'rgba(80,100,130,.35)');
+  cc.fillStyle=neb; cc.fillRect(0,CH*.46,CW,CH*.32);
+
+  // Dos filas de cerros: la de atras mas clara, la de adelante mas oscura. Con una sola
+  // el horizonte queda plano, como un recorte de cartulina.
+  cerros(cc, dia?'#9c9183':'#1b2231',
+         [[0,.80],[.11,.70],[.22,.77],[.35,.64],[.48,.73],[.62,.62],[.78,.72],[.9,.66],[1,.73]]);
+  cerros(cc, dia?'#6b5a4a':'#10151e',
+         [[0,.88],[.14,.79],[.29,.85],[.46,.62],[.58,.74],[.74,.67],[.88,.80],[1,.74]]);
+
+  // Las cupulas del observatorio, en la cumbre del cerro de adelante
+  cc.fillStyle=dia?'#efeae1':'#39424f';
+  const qx=CW*.46, qy=CH*.62;
+  cc.beginPath(); cc.arc(qx,qy-3,8,Math.PI,0); cc.fill(); cc.fillRect(qx-8,qy-3,16,5);
+  cc.beginPath(); cc.arc(qx+28,qy+5,5,Math.PI,0); cc.fill(); cc.fillRect(qx+23,qy+5,10,4);
+  cc.beginPath(); cc.arc(qx-26,qy+7,4,Math.PI,0); cc.fill(); cc.fillRect(qx-30,qy+7,8,3);
+  if(!dia){                                       // las luces del observatorio, de noche
+    cc.fillStyle='rgba(255,196,92,.9)';
+    cc.fillRect(qx+1,qy-1,1.6,1.6); cc.fillRect(qx+29,qy+7,1.4,1.4);
+  }
 
   if(llu>0.02){                                    // solo si de verdad esta cayendo
     const n=Math.min(260,Math.round(llu*150+20));
@@ -720,6 +795,223 @@ function pintaLectura(i){
     (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'');
 }
 
+/* ---------- la estacion del cerro, la que publica ESO ---------- */
+
+// Los mismos tres caminos que usa lasilla-3d, y el primero apunta a ese mismo repo:
+//  1. la rama "datos" de lasilla-3d, donde una tarea deja la lectura cada diez minutos;
+//  2. el monitor del cerro a traves de un lector publico, porque ESO no manda CORS;
+//  3. el archivo cientifico de ESO, que vive en otro servidor y trae lo basico.
+// Cada uno con su plazo: un servidor que no contesta no puede dejar la pagina colgada.
+const ESO_JSON='https://raw.githubusercontent.com/jhonbricepach/lasilla-3d/datos/estacion.json';
+const ESO_LECTOR='https://r.jina.ai/';
+const ESO_MONITOR='https://www.ls.eso.org/lasilla/dimm/meteo_light.html';
+
+async function conPlazo(url,ms){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+  try{ return await fetch(url,{cache:'no-store',signal:c.signal}); }
+  finally{ clearTimeout(t); }
+}
+function esoPlano(s){
+  return s.replace(/!\[[^\]]*\]\([^)]*\)/g,' ').replace(/<[^>]*>/g,' ')
+          .replace(/&#0?32;|&nbsp;/g,' ').replace(/&#x[0-9a-fA-F]+;|&[a-z]+;/g,' ')
+          .replace(/\s+/g,' ');
+}
+function esoVal(txt,et){
+  const m=new RegExp(et+'\\s*:?\\s*\\|?\\s*(-?\\d+(?:\\.\\d+)?)','i').exec(txt);
+  return m?parseFloat(m[1]):null;
+}
+function esoDelMonitor(raw){
+  const txt=esoPlano(raw);
+  if(!/Humidity/i.test(txt))return null;
+  const ut=/UT\s*:?\s*\|?\s*(\d{4}-\d\d-\d\d)\s*\|?\s*(\d\d:\d\d)/.exec(txt);
+  const p={temp:esoVal(txt,'Temperature'), hum:esoVal(txt,'Humidity'),
+           rocio:esoVal(txt,'Dew Point'), pres:esoVal(txt,'Atm\\. Pressure'),
+           nub:esoVal(txt,'Clouds'), sol:esoVal(txt,'Sun Altitude'),
+           seeing:esoVal(txt,'DIMM Seeing'), ut:ut?ut[1]+' '+ut[2]:null};
+  return (p.temp!=null&&p.hum!=null)?p:null;
+}
+function esoArchivoURL(){
+  const z=ms=>new Date(ms).toISOString().slice(0,19), h=Date.now();
+  return 'https://archive.eso.org/wdb/wdb/asm/meteo_lasilla/query?wdbo=csv/download'+
+         '&max_rows_returned=120&tab_press=on&tab_rhum=on&tab_temp1=on&tab_tempdew1=on'+
+         '&start_date='+z(h-45*60000)+'..'+z(h+3600000);
+}
+function esoDelArchivo(raw){
+  // columnas: fecha, presion, presion normalizada, temp 30m, temp 2m, temp suelo, rocio, humedad
+  const f=raw.split('\n').filter(l=>/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d,/.test(l.trim()));
+  if(!f.length)return null;
+  const c=f[f.length-1].trim().split(',');
+  const n=i=>c[i]&&c[i].trim()!==''?parseFloat(c[i]):null;
+  const p={ut:c[0].replace('T',' ').slice(0,16), pres:n(1), temp:n(4), rocio:n(6), hum:n(7),
+           nub:null, sol:null, seeing:null};
+  return (p.temp!=null&&p.hum!=null)?p:null;
+}
+async function esoCargar(){
+  try{
+    const r=await conPlazo(ESO_JSON+'?z='+Math.floor(Date.now()/60000),8000);
+    if(r.ok){ const p=await r.json(); if(p&&p.temp!=null&&p.hum!=null)return p; }
+  }catch(e){}
+  for(const par of [[ESO_MONITOR,esoDelMonitor],[esoArchivoURL(),esoDelArchivo]]){
+    try{
+      const sep=par[0].indexOf('?')<0?'?':'&';
+      const r=await conPlazo(ESO_LECTOR+par[0]+sep+'z='+Math.floor(Date.now()/300000),12000);
+      if(!r.ok)continue;
+      const p=par[1](await r.text());
+      if(p)return p;
+    }catch(e){}
+  }
+  return null;
+}
+function esoEdad(ut){
+  if(!ut)return null;
+  const m=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(ut); if(!m)return null;
+  return Math.round((Date.now()-Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]))/60000);
+}
+const tarj=(v,e)=>'<div class="t"><div class="v">'+v+'</div><div class="e">'+e+'</div></div>';
+function esoPinta(p){
+  if(!p){ $('esoCaja').hidden=true; return; }
+  const n=(v,d)=>v==null?'—':v.toFixed(d);
+  // El pirgeometro mide la radiacion infrarroja que baja del cielo: mas negativo = mas limpio
+  const cielo=p.nub==null?'':p.nub<-100?' · despejado':p.nub<-60?' · algo de nube':' · nublado';
+  $('eso').innerHTML=
+    tarj(n(p.temp,1)+' °C','Temperatura')+
+    tarj(n(p.hum,0)+' %','Humedad')+
+    tarj(n(p.rocio,1)+' °C','Punto de rocío')+
+    tarj(n(p.pres,1)+' hPa','Presión')+
+    (p.nub!=null?tarj(n(p.nub,1)+' W/m²','Pirgeómetro'+cielo):'')+
+    (p.sol!=null?tarj(n(p.sol,0)+'°','Altura del Sol'):'')+
+    (p.seeing!=null?tarj(n(p.seeing,2)+'″','Seeing DIMM'):'');
+  const e=esoEdad(p.ut);
+  const atraso=e==null?'':(e>=45?' · hace '+(e<120?e+' min':Math.round(e/60)+' h'):'');
+  $('esoT').textContent='Estación de ESO en La Silla'+(p.ut?' · '+p.ut+' UT':'')+atraso+
+                        '. El viento no se muestra aquí: está en el meteograma.';
+  $('esoCaja').hidden=false;
+}
+async function esoTick(){ esoPinta(await esoCargar()); }
+
+/* ---------- el recuadro del satelite ---------- */
+
+// Imagen de GOES-19, del CDN de NOAA/NESDIS (STAR), sector "Sudamerica sur". Se usa
+// GEOCOLOR porque de dia es color real y de noche cambia sola a infrarrojo con las
+// luces de las ciudades: asi el recuadro sirve a cualquier hora.
+//
+// NOAA no entrega una grilla de latitud y longitud sino la proyeccion del satelite, y
+// no publica donde cae el recorte. Estos tres numeros se midieron ajustando una elipse
+// al borde del globo en la imagen y se comprobaron contra la linea de costa; son los
+// mismos que usa lasilla-3d.
+const NOAA='https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/GEOCOLOR/';
+const NOAA_LON0=-75.0;                                   // longitud bajo el satelite
+const NOAA_W0=1800, NOAA_H0=1052;                        // la franja del pie no es imagen
+const NOAA_CC=477.871, NOAA_CR=-324.560, NOAA_PX=0.000112308;
+const REQ=6378137, RPOL=6356752.31414, SATH=42164160;
+const SAT_DLAT=1.0, SAT_DLON=1.0/Math.cos(LAT*Math.PI/180);   // recuadro de ~222 km de lado
+const SAT_BOX=[LAT-SAT_DLAT,LON-SAT_DLON,LAT+SAT_DLAT,LON+SAT_DLON];
+const SAT_N=300;                                         // resolucion a la que se endereza
+
+// De latitud y longitud a los dos angulos de barrido del satelite (formulas del GOES-R
+// PUG). Devuelve null si el punto cae al otro lado del globo, donde el satelite no ve.
+function geoScan(lat,lon){
+  const phi=lat*Math.PI/180, lam=(lon-NOAA_LON0)*Math.PI/180;
+  const phic=Math.atan((RPOL*RPOL)/(REQ*REQ)*Math.tan(phi));
+  const cp=Math.cos(phic), rc=RPOL/Math.sqrt(1-((REQ*REQ-RPOL*RPOL)/(REQ*REQ))*cp*cp);
+  const sx=SATH-rc*cp*Math.cos(lam), sy=-rc*cp*Math.sin(lam), sz=rc*Math.sin(phic);
+  if(SATH*(SATH-sx) < sy*sy+(REQ*REQ)/(RPOL*RPOL)*sz*sz) return null;
+  return {x:Math.asin(-sy/Math.sqrt(sx*sx+sy*sy+sz*sz)), y:Math.atan(sz/sx)};
+}
+// Endereza el recorte del satelite al cuadrado de latitud y longitud del recuadro,
+// interpolando entre pixeles vecinos para que no quede a cuadros.
+function satWarp(im,n){
+  const f=im.naturalWidth/NOAA_W0, sw=im.naturalWidth, sh=Math.round(NOAA_H0*f);
+  const sc=document.createElement('canvas'); sc.width=sw; sc.height=sh;
+  const sg=sc.getContext('2d',{willReadFrequently:true}); sg.drawImage(im,0,0);
+  const src=sg.getImageData(0,0,sw,sh).data;
+  const out=document.createElement('canvas'); out.width=out.height=n;
+  const og=out.getContext('2d'), od=og.createImageData(n,n), o=od.data;
+  const cc2=NOAA_CC*f, cr2=NOAA_CR*f, pr=NOAA_PX/f;
+  for(let j=0;j<n;j++){
+    const lat=SAT_BOX[2]-(j+0.5)/n*2*SAT_DLAT;
+    for(let i=0;i<n;i++){
+      const s=geoScan(lat,SAT_BOX[1]+(i+0.5)/n*2*SAT_DLON); if(!s)continue;
+      const fx=cc2+s.x/pr, fy=cr2-s.y/pr, b=(j*n+i)*4;
+      if(fx<0||fy<0||fx>=sw-1||fy>=sh-1)continue;
+      const x0=Math.floor(fx), y0=Math.floor(fy), u=fx-x0, v=fy-y0;
+      const p00=(y0*sw+x0)*4, p10=p00+4, p01=p00+sw*4, p11=p01+4;
+      for(let k=0;k<3;k++)
+        o[b+k]=(src[p00+k]*(1-u)+src[p10+k]*u)*(1-v)+(src[p01+k]*(1-u)+src[p11+k]*u)*v;
+      o[b+3]=255;
+    }
+  }
+  og.putImageData(od,0,0); return out;
+}
+// Los nombres van siempre en multiplos de diez minutos, asi que se arman en vez de
+// pedirle al servidor el listado entero, que pesa un mega.
+function satStamp(d){
+  const y=d.getUTCFullYear();
+  const doy=Math.floor((Date.UTC(y,d.getUTCMonth(),d.getUTCDate())-Date.UTC(y,0,0))/864e5);
+  const p2=v=>String(v).padStart(2,'0');
+  return ''+y+String(doy).padStart(3,'0')+p2(d.getUTCHours())+p2(d.getUTCMinutes());
+}
+function satImg(url){
+  return new Promise(function(ok,ko){
+    const im=new Image(); im.crossOrigin='anonymous';
+    im.onload=()=>ok(im); im.onerror=ko; im.src=url;
+  });
+}
+const satCv=$('sat'), sc2=satCv.getContext('2d');
+function satCirculos(c,lado){
+  const kmPorGrado=111.32;
+  const anillo=km=>{
+    const rx=lado*(km/kmPorGrado/Math.cos(LAT*Math.PI/180))/(2*SAT_DLON);
+    const ry=lado*(km/kmPorGrado)/(2*SAT_DLAT);
+    return [rx,ry];
+  };
+  c.save(); c.translate(lado/2,lado/2);
+  c.lineWidth=Math.max(1,lado/230); c.strokeStyle='rgba(255,255,255,.82)';
+  let r=anillo(30);
+  c.beginPath(); c.ellipse(0,0,r[0],r[1],0,0,7); c.stroke();
+  c.setLineDash([lado/60,lado/75]); c.strokeStyle='rgba(255,255,255,.55)';
+  r=anillo(100);
+  c.beginPath(); c.ellipse(0,0,r[0],r[1],0,0,7); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle='#ff3b2f'; c.beginPath(); c.arc(0,0,Math.max(2,lado/95),0,7); c.fill();
+  c.fillStyle='rgba(255,255,255,.95)'; c.font='600 '+Math.round(lado/24)+'px system-ui,sans-serif';
+  c.textAlign='left'; c.textBaseline='middle';
+  c.fillText('La Silla', lado/70+Math.max(2,lado/95), -lado/60);
+  c.fillStyle='rgba(255,255,255,.75)'; c.font=Math.round(lado/30)+'px system-ui,sans-serif';
+  c.textAlign='center';
+  c.fillText('30 km', 0, anillo(30)[1]-lado/55);
+  c.fillText('100 km', 0, anillo(100)[1]-lado/55);
+  c.restore();
+}
+async function satCargar(){
+  // Se empieza veinte minutos atras: lo mas nuevo casi nunca esta publicado todavia y
+  // su pagina de error no trae CORS, asi que el navegador lo cuenta como fallo.
+  const t0=Math.floor((Date.now()-20*60000)/600000)*600000;
+  for(let k=0;k<6;k++){
+    const d=new Date(t0-k*600000);
+    try{
+      const im=await satImg(NOAA+satStamp(d)+'_GOES19-ABI-ssa-GEOCOLOR-3600x2160.jpg');
+      return {im:im, t:d};
+    }catch(e){}
+  }
+  return null;
+}
+async function satTick(){
+  const r=await satCargar();
+  if(!r){ $('satCaja').hidden=true; return; }
+  const lado=satCv.width;
+  sc2.clearRect(0,0,lado,lado);
+  sc2.imageSmoothingEnabled=true; sc2.imageSmoothingQuality='high';
+  sc2.drawImage(satWarp(r.im,SAT_N),0,0,lado,lado);
+  satCirculos(sc2,lado);
+  const local=new Date(r.t), min=Math.round((Date.now()-r.t.getTime())/60000);
+  $('satT').textContent='GOES-19 · '+dosd(local.getHours())+':'+dosd(local.getMinutes())+
+    ' h (hace '+min+' min) · 222 km de lado. Color real de día; de noche el satélite '+
+    'cambia solo a infrarrojo y se ven las nubes y las luces de los pueblos. '+
+    'Imagen de NOAA/NESDIS (STAR), enderezada aquí al recuadro del cerro.';
+  $('satCaja').hidden=false;
+}
+
 /* ---------- interaccion ---------- */
 
 gra.addEventListener('pointermove',function(e){
@@ -768,6 +1060,17 @@ function bucle(t){
                        ' · promedio ECMWF+GFS+CMA';
   pintaLectura(null);
   scr.scrollLeft=Math.max(0, X(iAhora)-scr.clientWidth*0.3);   // deja "ahora" a la vista
+  esoTick(); setInterval(esoTick,300000);
+  // La imagen del satelite pesa unos 4 MB: no se baja hasta que el pie de la pagina
+  // asoma en pantalla, para no gastarselos a quien solo mira el meteograma y cierra.
+  // Se vigila la seccion entera, no el recuadro: ese empieza oculto y lo oculto no
+  // ocupa lugar, asi que nunca entraria en pantalla.
+  const ojo=new IntersectionObserver(function(e){
+    if(!e[0].isIntersecting)return;
+    ojo.disconnect();
+    satTick(); setInterval(satTick,900000);
+  },{rootMargin:'250px'});
+  ojo.observe(document.querySelector('.abajo'));
   setInterval(async function(){
     const n=await cargar();
     if(n){ D=n; SOL=solPorDia(); mideGrafico(); pintaLectura(null); }

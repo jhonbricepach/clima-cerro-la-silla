@@ -29,6 +29,31 @@ Sobre el meteograma se mueven un reflejo en la curva, unas gotas dentro de las
 barras y un temblor en las flechas. Eso **es adorno**: las curvas, las barras y
 las flechas están donde dicen los datos y no se mueven de ahí.
 
+**Más abajo, lo medido y lo visto.** A la izquierda, lo que marca ahora mismo la
+estación de ESO en el cerro: temperatura, humedad, punto de rocío, presión,
+pirgeómetro, altura del Sol y seeing del DIMM. El viento no va ahí porque ya está
+en el meteograma. A la derecha, un recuadro de 222 km de lado con la imagen del
+satélite GOES-19, con los círculos de 30 y 100 km alrededor del cerro.
+
+### Cómo llegan esos dos
+
+La **estación** no se puede leer directo desde el navegador: el servidor de ESO no
+manda la cabecera CORS que el navegador exige, y además se cae a ratos. Se prueban
+tres caminos, cada uno con su plazo, para que un servidor mudo no deje la página
+colgada: la rama `datos` del repo `lasilla-3d`, donde una tarea deja la lectura
+cada diez minutos; el monitor del cerro a través de un lector público; y el
+archivo científico de ESO, que vive en otro servidor y trae lo básico. Si el dato
+queda viejo, la página dice cuánto hace.
+
+El **satélite** viene del CDN de NOAA/NESDIS (STAR). Se usa el producto GEOCOLOR
+porque de día es color real y de noche cambia solo a infrarrojo, con las luces de
+los pueblos: así el recuadro sirve a cualquier hora. NOAA no entrega una grilla de
+latitud y longitud sino la proyección del satélite, y no publica dónde cae el
+recorte; la geometría se midió ajustando una elipse al borde del globo en la
+imagen y se comprobó contra la línea de costa. Con eso cada cuadro se endereza al
+recuadro del cerro. La imagen pesa unos 4 MB, así que no se baja hasta que esa
+parte de la página asoma en pantalla.
+
 ## De dónde salen los datos
 
 De [Open-Meteo](https://open-meteo.com/), promediando tres modelos: ECMWF IFS
