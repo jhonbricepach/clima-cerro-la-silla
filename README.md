@@ -11,9 +11,19 @@ Una sola página, sin dependencias y sin nada que compilar: `index.html` y nada 
 
 | Franja | Qué trae |
 |---|---|
-| Temperatura | la curva, las bandas verdes de fondo, la máxima y la mínima de cada día, y el icono del tiempo |
+| Temperatura | la curva, las bandas de color de fondo, la máxima y la mínima de cada día, y el icono del tiempo arriba |
 | Nubes y lluvia | la nubosidad por altura, de 0 a 14 km, y las barras de precipitación en mm |
 | Viento | la velocidad en celeste, las rachas en gris y la dirección en flechas |
+
+Las bandas de color de la primera franja son **escala absoluta**: el verde oscuro
+quiere decir frío y el naranja calor, siempre los mismos grados. Antes el color se
+estiraba entre la mínima y la máxima de la semana, así que el mismo verde significaba
+13 grados un día y 24 otro, que es justo lo que uno no quiere de un color.
+
+El **eje de alturas no es lineal**: 0, 1,5, 3,5, 6, 9 y 14 km repartidos parejo en
+pantalla, como en los meteogramas clásicos. Los primeros kilómetros, que es donde pasa
+casi todo y donde está el cerro, valen más. Por eso la franja marrón ocupa casi un
+tercio de la caja y no una rayita.
 
 Las bandas amarillas son las horas de luz; las blancas, la noche. La línea roja
 punteada es el momento actual y avanza sola. La franja marrón de la segunda

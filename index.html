@@ -308,7 +308,7 @@ const gra=$('grafico'), gc=gra.getContext('2d'), scr=$('scroll');
 const eje=$('eje'), ec=eje.getContext('2d');
 let PH=10, GW=0, GH=0, DPR=1;
 const ML=54, MR=46;
-const F={cab:26, temp:172, ejeA:20, prec:132, hueco:14, vien:104, ejeB:22};
+const F={cab:26, ico:34, temp:188, ejeA:20, prec:132, hueco:14, vien:104, ejeB:22};
 let yTemp, yPrec, yVien;
 let quieto=null;          // el dibujo fijo, hecho una sola vez
 let esc={};
@@ -340,10 +340,9 @@ function dibujaEje(){
   ec.font='11px system-ui,sans-serif'; ec.textBaseline='middle'; ec.textAlign='right';
   ec.fillStyle='#6b7785';
   for(let v=Math.ceil(esc.tmin/5)*5;v<=esc.tmax;v+=5) ec.fillText(v, ML-7, esc.yT(v));
-  for(let k=0;k<=4;k++){
-    ec.fillText(String(Math.round(esc.pmax*k/4*10)/10), ML-7, esc.yP(esc.pmax*k/4));
-    ec.fillText(String(Math.round(esc.vmax*k/4)), ML-7, esc.yV(esc.vmax*k/4));
-  }
+  for(let k=0;k<=NA;k++) ec.fillText(String(Math.round(esc.pmax*k/NA*100)/100), ML-7,
+                                     yPrec+F.prec*(1-k/NA));
+  for(let k=0;k<=4;k++) ec.fillText(String(Math.round(esc.vmax*k/4)), ML-7, esc.yV(esc.vmax*k/4));
   for(const r of [[yPrec+F.prec/2,'lluvia (mm)'],[yVien+F.vien/2,'viento (km/h)']]){
     ec.save(); ec.translate(15,r[0]); ec.rotate(-Math.PI/2);
     ec.textAlign='center'; ec.fillText(r[1],0,0); ec.restore();
@@ -352,6 +351,21 @@ function dibujaEje(){
   ec.beginPath(); ec.moveTo(ML-.5,0); ec.lineTo(ML-.5,GH); ec.stroke();
 }
 const X=i=>ML+(i+0.5)*PH;
+
+// El eje de alturas no reparte los 14 km por igual: son los cortes de los meteogramas
+// clasicos —0, 1,5, 3,5, 6, 9 y 14 km— separados parejo en pantalla. Los primeros
+// kilometros, que es donde pasa casi todo el tiempo y donde esta el cerro, valen mas.
+const ALTS=[0,1.5,3.5,6,9,14], NA=ALTS.length-1;
+function fAlt(km){                       // km -> 0 abajo, 1 arriba
+  if(km<=0)return 0;
+  for(let k=0;k<NA;k++) if(km<=ALTS[k+1]) return (k+(km-ALTS[k])/(ALTS[k+1]-ALTS[k]))/NA;
+  return 1;
+}
+function altDe(f){                       // la vuelta, para pintar el campo de nubes
+  const s=Math.max(0,Math.min(NA-1e-9,f*NA)), k=Math.floor(s);
+  return ALTS[k]+(s-k)*(ALTS[k+1]-ALTS[k]);
+}
+const yAlt=km=>yPrec+F.prec*(1-fAlt(km));
 
 function calculaEscalas(){
   const T=D.h.temperature_2m.filter(v=>v!=null);
@@ -363,7 +377,7 @@ function calculaEscalas(){
   const V=(D.h.wind_gusts_10m||D.h.wind_speed_10m||[]).filter(v=>v!=null).concat([0]);
   const vmax=Math.max(20,Math.ceil(Math.max.apply(null,V)/10)*10);
   esc={tmin:tmin, tmax:tmax, pmax:pmax, vmax:vmax,
-       yT:v=>yTemp+F.temp-(v-tmin)/(tmax-tmin)*F.temp,
+       yT:v=>yTemp+F.temp-(v-tmin)/(tmax-tmin)*(F.temp-F.ico),
        yP:v=>yPrec+F.prec-Math.min(1,v/pmax)*F.prec,
        yV:v=>yVien+F.vien-Math.min(1,v/vmax)*F.vien};
 }
@@ -411,25 +425,50 @@ function ejeHoras(c,y){
     c.moveTo(x,y); c.lineTo(x, y+(h%cada?2.5:5.5));
   }
   c.stroke();
-  c.fillStyle='#8c98a6'; c.font='10px system-ui,sans-serif';
   c.textAlign='center'; c.textBaseline='middle';
   for(let i=0;i<D.n;i++){
-    const h=hv(i).getHours();
+    const f=hv(i), h=f.getHours();
     if(h%cada)continue;
-    if(bx(i)<ML+7||bx(i)>GW-MR-7)continue;
-    c.fillText(dosd(h), bx(i), y+12);
+    if(bx(i)<ML+9||bx(i)>GW-MR-9)continue;
+    // A medianoche, en vez del «00», el nombre del dia: al arrastrar el meteograma de
+    // lado uno pierde de vista la cabecera y ya no sabe en que dia esta parado.
+    if(h===0){
+      c.fillStyle='#4a5664'; c.font='600 10px system-ui,sans-serif';
+      c.fillText(DIAS[f.getDay()].slice(0,3), bx(i), y+12);
+    }else{
+      c.fillStyle='#8c98a6'; c.font='10px system-ui,sans-serif';
+      c.fillText(dosd(h), bx(i), y+12);
+    }
   }
+}
+// La escala de siempre: verde oscuro con frio, aclarando hasta los 25, y de ahi
+// amarillo y naranja. Entre dos paradas el color se mezcla.
+const ESCT=[[-15,'#1d6b45'],[-5,'#2a8a4a'],[2,'#43a054'],[8,'#6cb662'],[14,'#97c972'],
+            [20,'#c0dc89'],[25,'#e8ea96'],[30,'#f5d775'],[35,'#f0b55f'],[42,'#e4823f']];
+function colorTemp(v){
+  let i=0; while(i<ESCT.length-2&&v>ESCT[i+1][0])i++;
+  const a=ESCT[i], b=ESCT[i+1];
+  const u=Math.max(0,Math.min(1,(v-a[0])/(b[0]-a[0])));
+  const h=s=>[parseInt(s.slice(1,3),16),parseInt(s.slice(3,5),16),parseInt(s.slice(5,7),16)];
+  const p=h(a[1]), q=h(b[1]);
+  return 'rgb('+Math.round(p[0]+(q[0]-p[0])*u)+','+Math.round(p[1]+(q[1]-p[1])*u)+','+
+         Math.round(p[2]+(q[2]-p[2])*u)+')';
 }
 function panelTemp(c){
   const n=D.n, T=D.h.temperature_2m;
-  // las bandas verdes de fondo, como en los meteogramas de toda la vida
+  // Las bandas de fondo, con escala absoluta: el verde oscuro es frio y el naranja
+  // calor, siempre los mismos grados. Antes el color se estiraba entre la minima y la
+  // maxima de la semana, asi que el mismo verde queria decir 13 grados un dia y 24 otro.
   for(let v=esc.tmin;v<esc.tmax;v+=2.5){
-    const y1=esc.yT(v+2.5), y2=esc.yT(v);
-    const k=Math.max(0,Math.min(1,(v-esc.tmin)/(esc.tmax-esc.tmin)));
-    c.fillStyle='rgba('+Math.round(40+150*k)+','+Math.round(150+60*k)+','+
-                Math.round(60+70*k)+',0.22)';
+    const y1=esc.yT(v+2.5), y2=esc.yT(v), m=v+1.25;
+    const col=colorTemp(m);
+    // Arriba de los 22 las bandas se van aclarando para que se siga viendo cual es
+    // franja de dia y cual de noche; abajo tapan parejo, como en los de toda la vida.
+    c.globalAlpha=m<=22?0.92:Math.max(0.3,0.92-(m-22)*0.1);
+    c.fillStyle=col;
     c.fillRect(ML,y1,GW-ML-MR,y2-y1);
   }
+  c.globalAlpha=1;
   c.strokeStyle='rgba(120,135,150,.45)'; c.lineWidth=1;
   for(let v=Math.ceil(esc.tmin/5)*5;v<=esc.tmax;v+=5){
     const y=Math.round(esc.yT(v))+.5;
@@ -460,10 +499,12 @@ function panelTemp(c){
     if(lo<999){  c.fillStyle='#2f52c8'; c.fillText(Math.round(lo), X(xl), esc.yT(lo)-14); }
     i=j;
   }
-  const paso=PH>=16?3:(PH>=11?6:12);
-  for(let k=0;k<n;k+=paso){
+  // Pocos iconos y grandes: uno cada seis horas se lee de un vistazo, mientras que uno
+  // cada tres obligaba a dibujarlos del tamano de una moneda y no se distinguian.
+  const paso=PH>=22?3:6, r=Math.min(12,PH*paso*0.20);
+  for(let k=Math.floor(paso/2);k<n;k+=paso){
     const cod=D.h.weather_code?Math.round(D.h.weather_code[k]):0;
-    icono(c, X(k), F.cab+22, Math.min(13,PH*0.95), cod, esDeDia(hv(k)));
+    icono(c, X(k), yTemp+F.ico/2+4, r, cod, esDeDia(hv(k)));
   }
 }
 // Antes esto se pintaba chiquito y se agrandaba con suavizado, y quedaba una mancha
@@ -493,7 +534,7 @@ function campoNubes(c){
   const PISO=[[1.5,2.0],[5.5,3.0],[11.0,3.4]];   // centro y mitad del ancho, en km
   const pf=new Float32Array(H*3);
   for(let y=0;y<H;y++){
-    const km=14*(1-(y+0.5)/H);
+    const km=altDe(1-(y+0.5)/H);
     for(let L=0;L<3;L++){
       const d=Math.min(1,Math.abs(km-PISO[L][0])/PISO[L][1]);
       pf[y*3+L]=0.62+0.38*Math.cos(Math.PI*d);
@@ -531,15 +572,15 @@ function panelPrec(c){
   // se pierden donde hay nube, que es justo lo que uno quiere mirar.
   c.save();
   c.strokeStyle='#d5dce2'; c.lineWidth=1; c.setLineDash([2,3]);
-  for(let k=1;k<4;k++){
-    const y=Math.round(yPrec+F.prec*k/4)+.5;
+  for(let k=1;k<NA;k++){
+    const y=Math.round(yPrec+F.prec*(1-k/NA))+.5;
     c.beginPath(); c.moveTo(ML,y); c.lineTo(GW-MR,y); c.stroke();
   }
   c.restore();
   campoNubes(c);
-  // la franja del cerro: 2294 m dentro de los 14 km del eje
-  const yCerro=yPrec+F.prec*(1-ALT/14000);
-  c.fillStyle='rgba(150,106,86,.42)';
+  // la franja del cerro, en su altura de verdad sobre el eje
+  const yCerro=yAlt(ALT/1000);
+  c.fillStyle='#cdaba2';
   c.fillRect(ML,yCerro,GW-ML-MR,yPrec+F.prec-yCerro);
   for(let i=0;i<D.n;i++){
     const v=D.h.precipitation?D.h.precipitation[i]:null;
@@ -551,10 +592,10 @@ function panelPrec(c){
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   c.strokeRect(ML+.5,yPrec+.5,GW-ML-MR-1,F.prec-1);
   c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
-  for(let k=0;k<=4;k++){
-    const y=esc.yP(esc.pmax*k/4);
-    c.textAlign='right'; c.fillText(String(Math.round(esc.pmax*k/4*10)/10), ML-7, y);
-    c.textAlign='left';  c.fillText(String(Math.round(14*k/4)), GW-MR+7, y);
+  for(let k=0;k<=NA;k++){
+    const y=yPrec+F.prec*(1-k/NA);
+    c.textAlign='right'; c.fillText(String(Math.round(esc.pmax*k/NA*100)/100), ML-7, y);
+    c.textAlign='left';  c.fillText(String(ALTS[k]), GW-MR+7, y);
   }
   c.save(); c.translate(15,yPrec+F.prec/2); c.rotate(-Math.PI/2);
   c.textAlign='center'; c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif';
@@ -596,6 +637,9 @@ function dibujaQuieto(){
   c.fillStyle='#ffffff'; c.fillRect(0,0,GW,GH);
   bandas(c); cabecera(c); panelTemp(c); ejeHoras(c,yTemp+F.temp);
   panelPrec(c); panelViento(c); ejeHoras(c,yVien+F.vien);
+  c.strokeStyle='#9aa7b4'; c.lineWidth=1;
+  c.strokeRect(ML+.5, yTemp+.5,   GW-ML-MR-1, F.temp-1);
+  c.strokeRect(ML+.5, yVien+.5,   GW-ML-MR-1, F.vien-1);
   quieto=off;
   dibujaEje();
 }
@@ -604,7 +648,7 @@ function dibujaQuieto(){
 
 function flechas(c,t){
   const Dir=D.h.wind_direction_10m; if(!Dir)return;
-  const paso=PH>=16?3:(PH>=11?4:6), y=yVien+13;
+  const paso=PH>=17?2:(PH>=10?3:6), y=yVien+13;
   for(let i=0;i<D.n;i+=paso){
     const d=Dir[i]; if(d==null)continue;
     const v=(D.h.wind_speed_10m&&D.h.wind_speed_10m[i])||0;
