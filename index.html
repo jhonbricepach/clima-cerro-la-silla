@@ -847,9 +847,21 @@ function esoDelArchivo(raw){
   return (p.temp!=null&&p.hum!=null)?p:null;
 }
 async function esoCargar(){
+  // La tarea del repositorio deberia dejar algo nuevo cada diez minutos, pero GitHub
+  // atrasa mucho los horarios en las cuentas gratis: en la practica corre cada varias
+  // horas. Asi que lo del repositorio solo vale si es reciente; si no, se va a leer en
+  // vivo y lo del repositorio queda de ultimo recurso, mejor que nada.
+  let viejo=null;
   try{
     const r=await conPlazo(ESO_JSON+'?z='+Math.floor(Date.now()/60000),8000);
-    if(r.ok){ const p=await r.json(); if(p&&p.temp!=null&&p.hum!=null)return p; }
+    if(r.ok){
+      const p=await r.json();
+      if(p&&p.temp!=null&&p.hum!=null){
+        const e=esoEdad(p.ut);
+        if(e!=null&&e<=25) return p;
+        viejo=p;
+      }
+    }
   }catch(e){}
   for(const par of [[ESO_MONITOR,esoDelMonitor],[esoArchivoURL(),esoDelArchivo]]){
     try{
@@ -860,7 +872,7 @@ async function esoCargar(){
       if(p)return p;
     }catch(e){}
   }
-  return null;
+  return viejo;
 }
 function esoEdad(ut){
   if(!ut)return null;
