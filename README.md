@@ -1,19 +1,13 @@
 # Clima Cerro La Silla
 
 Meteograma de cinco días para el cerro La Silla (29,25° S · 70,74° O · 2294 m),
-al estilo de los meteogramas de toda la vida, con el cielo del momento animado
-arriba.
+al estilo de los meteogramas de toda la vida.
 
 Una sola página, sin dependencias y sin nada que compilar: `index.html` y nada más.
 
 ## Qué muestra
 
-**Arriba, el cielo de ahora.** No es un adorno suelto: el sol y la luna van por su
-arco según el amanecer y el ocaso reales del día, las nubes derivan hacia donde
-sopla el viento y a la velocidad que sopla, son más y más densas cuanta más
-nubosidad hay, y la lluvia o la nieve caen solo si de verdad está cayendo algo.
-
-**Abajo, el meteograma**, en tres franjas:
+**El meteograma**, en tres franjas:
 
 | Franja | Qué trae |
 |---|---|
@@ -24,6 +18,29 @@ nubosidad hay, y la lluvia o la nieve caen solo si de verdad está cayendo algo.
 Las bandas amarillas son las horas de luz; las blancas, la noche. La línea roja
 punteada es el momento actual y avanza sola. La franja marrón de la segunda
 caja es el propio cerro, a 2294 m dentro de esos 14 km.
+
+Abajo hay una marca en **cada hora**, y el número en todas las que entren sin
+pisarse: cada tres horas en pantalla angosta, cada una si sobra ancho. El número
+va en el borde de la hora, no en el centro de su columna, para que el «00» quede
+justo sobre la raya que parte los días.
+
+### Las nubes
+
+Open-Meteo da tres pisos y nada más: baja, media y alta. Pintar cada piso de un
+solo tono deja tres ladrillos, y difuminarlo todo deja una mancha de humo. Ni lo
+uno ni lo otro se parece a un meteograma.
+
+Lo que se hace es darle forma de lomo a cada piso: el valor que marca el modelo
+va en el centro del piso —1,5 km, 5,5 km y 11 km— y se va apagando hacia los
+bordes. Así un 90 % deja un núcleo oscuro con sus aros más claros alrededor, y un
+30 % deja solo una pincelada fina en el medio. De paso desaparecen las dos rayas
+rectas que salían al cortar en seco a los 3 y a los 8 km.
+
+El campo se calcula **píxel por píxel**: primero el valor, interpolado suave entre
+una hora y la siguiente y entre una altura y la otra, y recién al final se corta
+en los cinco escalones de siempre (10-25 %, 25-50 %, 50-75 %, 75-90 %, 90-100 %).
+Cortar al final y no antes es lo que da el borde limpio y curvo en vez de una
+cuadrícula.
 
 Sobre el meteograma se mueven un reflejo en la curva, unas gotas dentro de las
 barras y un temblor en las flechas. Eso **es adorno**: las curvas, las barras y
