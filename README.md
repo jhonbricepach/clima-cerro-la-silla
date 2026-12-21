@@ -54,15 +54,13 @@ del viento de cada hora. La silueta del cerro es un dibujo.
 
 ### Las nubes
 
-Open-Meteo da tres pisos y nada más: baja, media y alta. Pintar cada piso de un
-solo tono deja tres ladrillos, y difuminarlo todo deja una mancha de humo. Ni lo
-uno ni lo otro se parece a un meteograma.
+Se usan solo ECMWF y GFS. Contra 189 horas de fotos del satélite sobre el cerro (14 al
+21 de diciembre de 2026), la nubosidad de CMA casi no tiene relación con la real
+(correlación 0,07; ECMWF 0,55 y GFS 0,47) y al promediarla dejaba todo lavado.
 
-Lo que se hace es darle forma de lomo a cada piso: el valor que marca el modelo
-va en el centro del piso —1,5 km, 5,5 km y 11 km— y se va apagando hacia los
-bordes. Así un 90 % deja un núcleo oscuro con sus aros más claros alrededor, y un
-30 % deja solo una pincelada fina en el medio. De paso desaparecen las dos rayas
-rectas que salían al cortar en seco a los 3 y a los 8 km.
+Cuánta nube hay lo dice la cobertura de cada piso (baja, media, alta). A qué altura va,
+los niveles de presión de 850 a 150 hPa: cada nube queda en los kilómetros que marca el
+modelo, y el nivel más cargado lleva el porcentaje del piso.
 
 El campo se calcula **píxel por píxel**: primero el valor, interpolado suave entre
 una hora y la siguiente y entre una altura y la otra, y recién al final se corta

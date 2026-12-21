@@ -77,11 +77,11 @@
 
 <div id="leyenda">
   <span class="et">nubes</span>
-  <span><i style="--g:#f3f3f3"></i>10–25%</span>
-  <span><i style="--g:#dcdcdc"></i>25–50%</span>
-  <span><i style="--g:#b5b5b5"></i>50–75%</span>
-  <span><i style="--g:#848484"></i>75–90%</span>
-  <span><i style="--g:#4f4f4f"></i>90–100%</span>
+  <span><i style="--g:#d9d9d9"></i>10–25%</span>
+  <span><i style="--g:#b8b8b8"></i>25–50%</span>
+  <span><i style="--g:#969696"></i>50–75%</span>
+  <span><i style="--g:#6e6e6e"></i>75–90%</span>
+  <span><i style="--g:#4d4d4d"></i>90–100%</span>
 </div>
 <div id="aviso" hidden></div>
 
@@ -111,7 +111,7 @@
 </section>
 
 <footer>
-  Cinco días, hora a hora. Promedio de tres modelos: ECMWF, GFS y CMA, con la temperatura de ahora tomada del termómetro de ESO en el cerro (el punto blanco de la curva). Datos de
+  Cinco días, hora a hora. Promedio de tres modelos: ECMWF, GFS y CMA (las nubes, solo de los dos primeros), con la temperatura de ahora tomada del termómetro de ESO en el cerro (el punto blanco de la curva). Datos de
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas son las horas de luz y las blancas la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
@@ -130,10 +130,17 @@ const LAT=-29.2543, LON=-70.7403, ALT=2294;
 const HV=['temperature_2m','precipitation','rain','showers','snowfall','precipitation_probability',
           'cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high',
           'wind_speed_10m','wind_gusts_10m','wind_direction_10m','weather_code'];
+// Nubes por altura: [nivel de presion, altura en km, piso]
+const NIV=[[850,1.5,'low'],[700,3.0,'low'],[600,4.2,'mid'],[500,5.6,'mid'],[400,7.2,'mid'],
+           [300,9.2,'high'],[250,10.4,'high'],[200,11.8,'high'],[150,13.6,'high']];
 const API='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
-  '&hourly='+HV.join(',')+'&daily=sunrise,sunset&timezone=America%2FSantiago'+
+  '&hourly='+HV.concat(NIV.map(q=>'cloud_cover_'+q[0]+'hPa')).join(',')+'&daily=sunrise,sunset&timezone=America%2FSantiago'+
   '&past_days=1&forecast_days=5';
 const MODELS=['ecmwf_ifs025','gfs_seamless','cma_grapes_global'];
+// Para las nubes no se usa CMA: contra 189 horas de fotos del satelite sobre el cerro
+// (14 al 21 de diciembre de 2026) su nubosidad casi no tiene relacion con la real (0,07;
+// ECMWF 0,55 y GFS 0,47), y al promediarla dejaba todas las nubes lavadas.
+const MODNUB=['ecmwf_ifs025','gfs_seamless'];
 const PAST_H=13;                       // se dejan a la vista las ultimas horas ya pasadas
 
 // Open-Meteo, cuando se le piden varios modelos, NO devuelve una lista de respuestas:
@@ -145,7 +152,7 @@ function blend(j){
   for(const v of HV){
     if(!varios){ out[v]=h[v]||null; continue; }
     out[v]=h.time.map(function(_,i){
-      const xs=MODELS.map(m=>h[v+'_'+m]).filter(a=>a).map(a=>a[i]).filter(x=>x!=null&&isFinite(x));
+      const xs=(v.indexOf('cloud_cover')?MODELS:MODNUB).map(m=>h[v+'_'+m]).filter(a=>a).map(a=>a[i]).filter(x=>x!=null&&isFinite(x));
       if(!xs.length)return null;
       // El codigo del tiempo no se promedia: no es un numero, es una etiqueta. Entre
       // "despejado" (0) y "tormenta" (95) el promedio daria "niebla" (48), que no es
@@ -160,6 +167,28 @@ function blend(j){
       }
       return xs.reduce((a,b)=>a+b,0)/xs.length;
     });
+  }
+  // Cuanta nube hay lo dice la cobertura de cada piso; a que altura, los niveles de
+  // presion. Se reparte lo primero segun lo segundo, modelo por modelo, y se promedia.
+  const de=varios?MODNUB.filter(m=>h['cloud_cover_'+m]).map(m=>'_'+m):[''];
+  NIV.forEach(q=>out['niv_'+q[0]]=new Array(h.time.length).fill(0));
+  for(const m of de)for(const piso of ['low','mid','high']){
+    const L=NIV.filter(q=>q[2]===piso), C=h['cloud_cover_'+piso+m]||[];
+    for(let i=0;i<h.time.length;i++){
+      const s=L.map(q=>(h['cloud_cover_'+q[0]+'hPa'+m]||[])[i]||0), mx=Math.max.apply(null,s);
+      L.forEach(function(q,k){          // sin niveles que ayuden: al centro del piso
+        const f=mx>=3?s[k]/mx:(q[0]===200||q[0]===500||q[0]===850?1:0);
+        out['niv_'+q[0]][i]+=(C[i]||0)*f/de.length; });
+    }
+  }
+  // Si los modelos ponen la nube a alturas distintas, promediar por nivel la aclara de
+  // mas: se reescala para que el nivel mas cargado marque la cobertura del piso.
+  for(const piso of ['low','mid','high']){
+    const L=NIV.filter(q=>q[2]===piso).map(q=>out['niv_'+q[0]]), C=out['cloud_cover_'+piso]||[];
+    for(let i=0;i<h.time.length;i++){
+      const mx=Math.max.apply(null,L.map(s=>s[i]));
+      if(mx>0)L.forEach(s=>s[i]*=(C[i]||0)/mx);
+    }
   }
   return out;
 }
@@ -586,71 +615,53 @@ function panelTemp(c){
 // de los meteogramas de siempre, en vez de una cuadricula o una nube de humo.
 let masc=null;             // la forma de las nubes, para recortar lo que se mueve adentro
 function campoNubes(c){
-  const n=D.n, anchoCSS=PH*n, altoCSS=F.prec;
-  const W=Math.max(1,Math.round(anchoCSS*DPR)), H=Math.max(1,Math.round(altoCSS*DPR));
+  const n=D.n, anchoCSS=PH*n, altoCSS=F.prec, esc2=Math.max(2,DPR);
+  const W=Math.max(1,Math.round(anchoCSS*esc2)), H=Math.max(1,Math.round(altoCSS*esc2));
   const off=document.createElement('canvas'); off.width=W; off.height=H;
   const oc=off.getContext('2d'), im=oc.createImageData(W,H), da=im.data;
-  const sua=s=>{                           // un alisado 1-2-1: redondea los bordes de lado
-    const o=new Float64Array(n);
-    for(let i=0;i<n;i++){
-      const a=+(s[Math.max(0,i-1)]||0), m=+(s[i]||0), z=+(s[Math.min(n-1,i+1)]||0);
-      o[i]=(a+2*m+z)/4;
-    }
-    return o;
+  // Tabla de horas por alturas (parejas en pantalla), y encima una superficie suave
+  const NR=30, G=new Float32Array(NR*n), kms=NIV.map(q=>q[1]), S=NIV.map(q=>D.h['niv_'+q[0]]||[]);
+  for(let r=0;r<NR;r++){
+    const km=altDe((r+.5)/NR); let a=-1; while(a+1<kms.length&&kms[a+1]<=km)a++;
+    const lo=a<0?0:kms[a], hi=a+1<kms.length?kms[a+1]:kms[a]+1.2, u=(km-lo)/(hi-lo);
+    for(let i=0;i<n;i++) G[r*n+i]=(a<0?0:(S[a][i]||0)*(1-u))+(a+1<kms.length?(S[a+1][i]||0)*u:0);
+  }
+  // La spline aplana los picos; esto los realza antes, para que el centro de la nube llegue
+  // al valor del pronostico y el gris diga lo mismo que la leyenda
+  const realza=function(paso,largo,otro,salto){
+    for(let j=0;j<otro;j++){ const v=[]; for(let i=0;i<largo;i++)v.push(G[j*salto+i*paso]);
+      const o=v.slice();
+      for(let k=0;k<4;k++){ const s=o.map((z,i)=>((o[i-1]===undefined?z:o[i-1])+4*z+(o[i+1]===undefined?z:o[i+1]))/6);
+        for(let i=0;i<largo;i++)o[i]+=v[i]-s[i]; }
+      for(let i=0;i<largo;i++)G[j*salto+i*paso]=o[i]; }
   };
-  const B=sua(D.h.cloud_cover_low||[]), M=sua(D.h.cloud_cover_mid||[]), A=sua(D.h.cloud_cover_high||[]);
-  // Open-Meteo da tres pisos y nada mas: baja, media y alta. Si cada piso se pinta de
-  // un solo tono sale un ladrillo. Lo que se hace aca es darle forma de lomo: el valor
-  // es el que marca el modelo en el centro del piso y se va apagando hacia los bordes.
-  // Asi un 90% deja un nucleo oscuro con sus aros mas claros alrededor, como en los
-  // meteogramas de verdad, y un 30% deja solo una pincelada fina en el medio.
-  const PISO=[[1.5,2.0],[5.5,3.0],[11.0,3.4]];   // centro y mitad del ancho, en km
-  const pf=new Float32Array(H*3);
+  realza(1,n,NR,n); realza(n,NR,n,1);
+  const base=function(f,tope){              // pesos de una spline cubica: bordes redondos
+    const i=Math.floor(f), u=f-i, v=1-u, lim=k=>Math.max(0,Math.min(tope-1,k));
+    return [lim(i-1),lim(i),lim(i+1),lim(i+2),
+            v*v*v/6,(3*u*u*u-6*u*u+4)/6,(3*v*v*v-6*v*v+4)/6,u*u*u/6];
+  };
+  const bx=[]; for(let x=0;x<W;x++)bx.push(base((x+.5)/W*n-.5,n));
+  const fila=new Float32Array(n);
   for(let y=0;y<H;y++){
-    const km=altDe(1-(y+0.5)/H);
-    for(let L=0;L<3;L++){
-      const d=Math.min(1,Math.abs(km-PISO[L][0])/PISO[L][1]);
-      pf[y*3+L]=0.62+0.38*Math.cos(Math.PI*d);
-      if(d>=1)pf[y*3+L]=0.24*(1-Math.min(1,(Math.abs(km-PISO[L][0])/PISO[L][1]-1)*2.2));
-      if(pf[y*3+L]<0)pf[y*3+L]=0;
-    }
-  }
-  const VV=new Float32Array(W*H);
-  for(let x=0;x<W;x++){
-    const fx=(x+0.5)/W*n-0.5;
-    const i0=Math.max(0,Math.min(n-1,Math.floor(fx))), i1=Math.min(n-1,i0+1);
-    const q=Math.max(0,Math.min(1,fx-Math.floor(fx))), u=q*q*(3-2*q);
-    const cap=[B[i0]*(1-u)+B[i1]*u, M[i0]*(1-u)+M[i1]*u, A[i0]*(1-u)+A[i1]*u];
-    for(let y=0;y<H;y++){
-      const k=y*3;
-      let v=cap[0]*pf[k];
-      const vm=cap[1]*pf[k+1], va=cap[2]*pf[k+2];
-      if(vm>v)v=vm; if(va>v)v=va;
-      VV[y*W+x]=v;
-    }
-  }
-  // Los escalones de gris, con luz desde arriba: el borde superior de cada nube se
-  // aclara y la panza se oscurece. El tono se corre poco para que calce con la leyenda.
-  const e=Math.max(1,Math.round(2*DPR));
-  for(let y=0;y<H;y++){
+    const b=base((1-(y+.5)/H)*NR-.5,NR); let hay=0;
+    for(let i=0;i<n;i++){ fila[i]=G[b[0]*n+i]*b[4]+G[b[1]*n+i]*b[5]+G[b[2]*n+i]*b[6]+G[b[3]*n+i]*b[7];
+      if(fila[i]>hay)hay=fila[i]; }
+    if(hay<10)continue;
     for(let x=0;x<W;x++){
-      const v=VV[y*W+x];
+      const q=bx[x], v=fila[q[0]]*q[4]+fila[q[1]]*q[5]+fila[q[2]]*q[6]+fila[q[3]]*q[7];
       if(v<10)continue;                        // menos del 10%: cielo limpio, no se pinta
-      const luz=(VV[Math.min(H-1,y+e)*W+x]-VV[Math.max(0,y-e)*W+x])*1.5;
-      let g,al;
-      if(v<25){g=232;al=135;} else if(v<50){g=204;al=175;}
-      else if(v<75){g=163;al=205;} else if(v<90){g=115;al=225;} else {g=68;al=240;}
-      g=Math.max(40,Math.min(255,g+Math.max(-20,Math.min(20,luz))));
-      const q2=(y*W+x)*4;
-      da[q2]=g; da[q2+1]=g; da[q2+2]=g; da[q2+3]=al;
+      const g=v<25?217:v<50?184:v<75?150:v<90?110:77, k=(y*W+x)*4;   // los de la leyenda
+      da[k]=da[k+1]=da[k+2]=g; da[k+3]=255;
     }
   }
-  oc.putImageData(im,0,0); masc=off;
+  oc.putImageData(im,0,0);
+  masc=document.createElement('canvas'); masc.width=Math.round(anchoCSS*DPR); masc.height=Math.round(altoCSS*DPR);
+  masc.getContext('2d').drawImage(off,0,0,masc.width,masc.height);
   c.save();
   c.beginPath(); c.rect(ML,yPrec,GW-ML-MR,F.prec); c.clip();
-  c.imageSmoothingEnabled=false;
-  c.shadowColor='rgba(40,55,80,.38)'; c.shadowBlur=7*DPR; c.shadowOffsetY=5*DPR;
-  c.drawImage(off, 0,0,W,H, ML, yPrec, anchoCSS, altoCSS);   // un pixel por pixel
+  c.imageSmoothingEnabled=true; c.imageSmoothingQuality='high';
+  c.drawImage(off, 0,0,W,H, ML, yPrec, anchoCSS, altoCSS);
   c.restore();
 }
 // El cerro. Las cumbres mas altas del perfil tocan los 2294 m del eje; el resto de la
@@ -838,7 +849,7 @@ function nubesVivas(c){
   for(;o<w;o+=L) k.drawImage(vellon,o,0,L+1,h);
   k.globalCompositeOperation='destination-in';
   k.drawImage(masc,(x0-ML)*DPR,0,w,h,0,0,w,h);
-  c.save(); c.globalAlpha=.6; c.drawImage(tmp,x0,yPrec,w/DPR,h/DPR); c.restore();
+  c.save(); c.globalAlpha=.16; c.drawImage(tmp,x0,yPrec,w/DPR,h/DPR); c.restore();
 }
 // Lo que cae, desde la base de la nube hasta el cerro. Cuantas gotas, que largas y que
 // rapido depende de los mm de esa hora; la inclinacion, del viento.
