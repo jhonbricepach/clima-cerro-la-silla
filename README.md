@@ -99,6 +99,21 @@ imagen y se comprobó contra la línea de costa. Con eso cada cuadro se endereza
 recuadro del cerro. La imagen pesa unos 4 MB, así que no se baja hasta que esa
 parte de la página asoma en pantalla.
 
+### La temperatura manda la del cerro
+
+La curva no es la del modelo tal cual. El modelo da de más en la tarde y de menos en la
+madrugada, siempre parecido, así que se corrige en dos pasos:
+
+1. Una tabla (`SESGO`) con lo que se equivoca cada mes a cada hora, sacada de comparar
+   7638 horas del archivo de ESO con el pronóstico, de diciembre de 2025 a diciembre
+   de 2026.
+2. Lo que marca ahora la estación: la curva pasa por ese valor, y la diferencia se va
+   olvidando en unas 12 horas.
+
+Error medio, probado en semanas que no se usaron para hacer la tabla: 2,5 °C el modelo
+solo, 1,1 °C con la tabla, y 0,8 °C a tres horas sumando lo medido. Se probó con el
+pronóstico archivado, que es de pocas horas de adelanto: a varios días el error es mayor.
+
 ### ¿Llegan nubes al cerro?
 
 Al lado de la foto va la probabilidad de que haya nubes sobre el cerro (15 km a la
