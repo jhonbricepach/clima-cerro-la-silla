@@ -113,7 +113,7 @@
 <footer>
   Cinco días, hora a hora. Promedio de tres modelos: ECMWF, GFS y CMA (las nubes, solo de los dos primeros), con la temperatura de ahora tomada del termómetro de ESO en el cerro (el punto blanco de la curva). Datos de
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-  Las bandas amarillas son las horas de luz y las blancas la noche; la franja
+  Las bandas amarillas son las horas de luz y las azul oscuro con estrellas, la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
   Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur: arriba, el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
@@ -348,7 +348,7 @@ function iconoNoche(nom,ms){
     c.drawImage(hoja,(j%6)*CEL,Math.floor(j/6)*CEL,CEL,CEL,0,12,CEL,CEL); }
   else if(k>0) c.drawImage(hojaL,(k%5)*CEL,Math.floor(k/5)*CEL,CEL,CEL,0,0,CEL,CEL);
   const e=o.getContext('2d');
-  e.shadowColor='rgba(20,35,60,.45)'; e.shadowBlur=7; e.shadowOffsetY=4; e.drawImage(a,0,0);
+  e.shadowColor='rgba(200,218,255,.85)'; e.shadowBlur=8; e.drawImage(a,0,0);   // halo claro: el cielo es oscuro
   return NOCHE[id]=o;
 }
 // Lluvia en mm por hora. Los cortes de 2,5 y 7,6 son los habituales entre debil,
@@ -554,15 +554,56 @@ function calculaEscalas(){
        yV:v=>yVien+F.vien-Math.min(1,v/vmax)*F.vien};
 }
 
+let NOX=[];                // los tramos de noche en pantalla: [x0, x1]
+const deNoche=x=>NOX.some(q=>x>=q[0]&&x<=q[1]);
+function recortaNoche(c){ c.beginPath(); NOX.forEach(q=>c.rect(q[0],0,q[1]-q[0],GH)); c.clip(); }
+const azar=k=>{ const v=Math.sin(k*127.1+11.7)*43758.5453; return v-Math.floor(v); };
+// Estrellas repartidas por las noches, siempre en el mismo sitio
+function siembra(y0,y1,sem){
+  const o=[]; let k=sem*100;
+  for(const q of NOX) for(let x=q[0]+7;x<q[1]-5;x+=15,k+=3)
+    o.push({x:Math.min(q[1]-5,x+azar(k)*9), y:y0+azar(k+1)*(y1-y0), r:azar(k+2)<.3?3.6:1+azar(k+2)*.7, f:k});
+  return o;
+}
+function estrella(c,x,y,r,luz){
+  c.globalAlpha=luz; c.fillStyle=r>3?'#ffe9a0':'#eef3ff'; c.beginPath();
+  if(r<=3)c.arc(x,y,r*.75,0,7);
+  else for(let k=0;k<8;k++){ const a=k*Math.PI/4, q=k%2?r*.3:r; c.lineTo(x+Math.sin(a)*q,y-Math.cos(a)*q); }
+  c.fill(); c.globalAlpha=1;
+}
+// Las de arriba titilan, van sobre la curva y se apagan en las horas nubladas
+let ESTR=[];
+function armaEstrellas(){
+  ESTR=siembra(F.cab+9,F.cab+F.temp*.62,1).filter(function(e){
+    const i=Math.max(0,Math.min(D.n-1,Math.round((e.x-ML)/PH-.5)));
+    let y=1e9; for(const q of curva)if(Math.abs(q[0]-e.x)<8&&q[1]<y)y=q[1];
+    return e.y<y-12&&D.nub[i]<50;
+  });
+}
+function estrellasVivas(c,t){
+  for(const e of ESTR)if(e.x>vis0&&e.x<vis1)estrella(c,e.x,e.y,e.r,.62+.38*Math.sin(t/(700+azar(e.f)*900)+e.f));
+}
 function bandas(c){
   const der=GW-MR, xt=f=>Math.max(ML,Math.min(der,X((f-hv(0))/3600000)));
   const franja=(x0,x1,col)=>{ c.fillStyle=col;
     c.fillRect(x0,F.cab,x1-x0,F.temp); c.fillRect(x0,yPrec,x1-x0,F.prec+F.hueco+F.vien); };
-  franja(ML,der,'#ffffff');
-  for(const k in SOL){                       // de la salida a la puesta del sol, al minuto
-    const s=SOL[k], a=new Date(k), b=new Date(k); a.setMinutes(s.sale); b.setMinutes(s.pone);
-    if(xt(b)>xt(a))franja(xt(a),xt(b),'#e9ef7c');
+  // Todo de noche, y encima el dia, de la salida a la puesta del sol, al minuto
+  for(const q of [[F.cab,F.temp],[yPrec,F.prec],[yVien-F.hueco,F.hueco+F.vien]]){
+    const g=c.createLinearGradient(0,q[0],0,q[0]+q[1]);
+    g.addColorStop(0,'#0f1a3c'); g.addColorStop(1,'#263a72');
+    c.fillStyle=g; c.fillRect(ML,q[0],der-ML,q[1]);
   }
+  NOX=[]; let fin=ML;
+  for(const k in SOL){
+    const s=SOL[k], a=new Date(k), b=new Date(k); a.setMinutes(s.sale); b.setMinutes(s.pone);
+    if(xt(b)<=xt(a))continue;
+    franja(xt(a),xt(b),'#e9ef7c');
+    if(xt(a)>fin+1)NOX.push([fin,xt(a)]);
+    fin=xt(b);
+  }
+  if(der>fin+1)NOX.push([fin,der]);
+  // Estas estrellas quedan debajo de las nubes, que las tapan donde las hay
+  for(const e of siembra(yPrec+5,yPrec+F.prec*.72,7))estrella(c,e.x,e.y,e.r,.8);
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   for(let i=0;i<D.n;i++){
     if(hv(i).getHours()!==0)continue;
@@ -792,7 +833,7 @@ function panelPrec(c){
   // Las rayitas de altura van debajo de las nubes: se ven donde el cielo esta limpio y
   // se pierden donde hay nube, que es justo lo que uno quiere mirar.
   c.save();
-  c.strokeStyle='#d5dce2'; c.lineWidth=1; c.setLineDash([2,3]);
+  c.strokeStyle='rgba(165,180,200,.55)'; c.lineWidth=1; c.setLineDash([2,3]);
   for(let k=1;k<NA;k++){
     const y=Math.round(yPrec+F.prec*(1-k/NA))+.5;
     c.beginPath(); c.moveTo(ML,y); c.lineTo(GW-MR,y); c.stroke();
@@ -848,6 +889,8 @@ function panelViento(c){
     for(let i=0;i<n;i++){ const v=R[i]; if(v==null){ab=false;continue;}
       const x=X(i),y=esc.yV(v); if(ab)c.lineTo(x,y); else {c.moveTo(x,y);ab=true;} }
     c.strokeStyle='#5a6b7d'; c.lineWidth=1.3; c.stroke();
+    c.save(); const linea=new Path2D(); R.forEach((v,i)=>{ if(v!=null)linea.lineTo(X(i),esc.yV(v)); });
+    recortaNoche(c); c.strokeStyle='#c3cfe2'; c.lineWidth=1.4; c.stroke(linea); c.restore();
   }
   if(V){
     c.beginPath(); let ab=false;
@@ -869,14 +912,15 @@ function dibujaQuieto(){
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   c.strokeRect(ML+.5, yTemp+.5,   GW-ML-MR-1, F.temp-1);
   c.strokeRect(ML+.5, yVien+.5,   GW-ML-MR-1, F.vien-1);
-  quieto=off;
+  armaEstrellas(); quieto=off;
   dibujaEje();
 }
 
 /* ---------- lo que se mueve encima del meteograma ---------- */
 
 let vis0=0, vis1=0;                      // tramo del grafico que se ve ahora mismo
-const colorViento=v=>v<20?'#5a7d9a':v<40?'#1f7fc4':v<60?'#e08a1e':'#d8381f';
+const colorViento=(v,noche)=>v<20?(noche?'#b9cbe6':'#5a7d9a'):v<40?(noche?'#7cc4ff':'#1f7fc4')
+  :v<60?(noche?'#ffb04a':'#e08a1e'):(noche?'#ff7a5e':'#d8381f');
 
 function flechas(c,t){
   const Dir=D.h.wind_direction_10m; if(!Dir)return;
@@ -888,7 +932,7 @@ function flechas(c,t){
     const a=(d+180)*Math.PI/180 + Math.sin(t/(700-450*w)+i*0.6)*(0.04+0.12*w);
     const L=6+5*w;                       // mas viento, flecha mas larga y mas gruesa
     c.save(); c.translate(X(i),y); c.rotate(a);
-    c.strokeStyle=colorViento(v); c.lineWidth=1.4+1.2*w; c.lineCap='round'; c.lineJoin='round';
+    c.strokeStyle=colorViento(v,deNoche(X(i))); c.lineWidth=1.4+1.2*w; c.lineCap='round'; c.lineJoin='round';
     c.beginPath(); c.moveTo(0,L); c.lineTo(0,-L); c.moveTo(-3.6,-L+4.4); c.lineTo(0,-L);
     c.lineTo(3.6,-L+4.4); c.stroke();
     c.restore();
@@ -970,7 +1014,7 @@ function caida(c,t){
       }
       if(p-s*0.7>=0.05){
         const n=Math.min(11,1+Math.round(3*Math.sqrt(p))), l=4+Math.min(9,p*1.3);
-        c.strokeStyle='#1f74dc'; c.lineWidth=1+Math.min(1,p/8);
+        c.strokeStyle=deNoche(X(i))?'#7fbcff':'#1f74dc'; c.lineWidth=1+Math.min(1,p/8);
         const vel=0.10+Math.min(.16,p*.02);
         c.globalAlpha=.8; c.beginPath();
         for(let k=0;k<n;k++){
@@ -1022,7 +1066,7 @@ function cursor(c){
   if(cursorX==null)return;
   const i=Math.round((cursorX-ML)/PH-0.5);
   if(i<0||i>=D.n)return;
-  c.strokeStyle='rgba(29,39,51,.5)'; c.lineWidth=1;
+  c.strokeStyle=deNoche(X(i))?'rgba(235,242,255,.65)':'rgba(29,39,51,.5)'; c.lineWidth=1;
   const x=Math.round(X(i))+.5;
   c.beginPath(); c.moveTo(x,F.cab); c.lineTo(x,yVien+F.vien); c.stroke();
 }
@@ -1034,7 +1078,7 @@ function pintaGrafico(t){
   const sx=Math.floor(vis0*DPR), sw=Math.min(quieto.width-sx,Math.ceil((vis1-vis0)*DPR)+1);
   gc.drawImage(quieto,sx,0,sw,quieto.height,sx,0,sw,quieto.height);
   gc.setTransform(DPR,0,0,DPR,0,0);
-  avanza(t); nubesVivas(gc); caida(gc,t); brillo(gc,t); motasViento(gc,t); flechas(gc,t);
+  avanza(t); estrellasVivas(gc,t); nubesVivas(gc); caida(gc,t); brillo(gc,t); motasViento(gc,t); flechas(gc,t);
   lineaAhora(gc,t); iconosVivos(gc,t); cursor(gc);
 }
 

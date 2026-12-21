@@ -26,7 +26,8 @@ pantalla, como en los meteogramas clásicos. Los primeros kilómetros, que es do
 casi todo y donde está el cerro, valen más. Por eso la franja marrón ocupa casi un
 tercio de la caja y no una rayita.
 
-Las bandas amarillas son las horas de luz; las blancas, la noche. La línea roja
+Las bandas amarillas son las horas de luz; las azul oscuro con estrellas, la noche (con nubes sobre el 50 % las
+estrellas de arriba se apagan). La línea roja
 punteada es el momento actual y avanza sola. La franja marrón de la segunda
 caja es el propio cerro, a 2294 m dentro de esos 14 km.
 
