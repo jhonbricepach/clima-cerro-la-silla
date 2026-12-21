@@ -37,8 +37,10 @@ justo sobre la raya que parte los días.
 
 ### Los iconos
 
-Uno cada seis horas de reloj, y manda **la hora más intensa** del bloque, no el
-promedio. Arriba va el cielo; sobre el cerro, lo que cae y, si no cae nada, el viento.
+Uno cada cinco a ocho horas, y los cortes se ponen **donde cambia el cielo**, no a horas
+fijas: así cada icono queda encima de la nube dibujada que le toca. El dibujo, los iconos
+y el "nubes %" del texto salen de la misma tabla (`tablaNubes`). De la lluvia, la nieve y
+el viento manda la hora más intensa del tramo, no el promedio. Arriba va el cielo; sobre el cerro, lo que cae y, si no cae nada, el viento.
 
 | Qué | Cortes |
 |---|---|
@@ -46,7 +48,7 @@ promedio. Arriba va el cielo; sobre el cerro, lo que cae y, si no cae nada, el v
 | Nieve (cm/h) | débil desde 0,05 · fuerte desde 1 · aguanieve si además llueve |
 | Tormenta | cuando el código del tiempo es 95 o más |
 | Racha (km/h) | brisa · viento desde 20 · manga desde 40 · manga estirada desde 60 |
-| Cielo (% de nubes) | 15 · 45 · 80; cubierto se oscurece solo si hay nube baja o media |
+| Cielo (% de nubes) | 10 · 50 · 75, los mismos cortes de los grises; cubierto se oscurece solo si hay nube baja o media |
 | Temperatura | copo a 0° o menos · termómetro azul hasta 3° · rojo desde 30° |
 
 La cantidad de gotas o copos, su velocidad y su inclinación también salen de los mm y

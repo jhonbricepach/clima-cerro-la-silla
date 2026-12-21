@@ -115,7 +115,7 @@
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas son las horas de luz y las blancas la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
-  Los iconos resumen seis horas y manda la más intensa: arriba, el cielo; sobre el
+  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo: arriba, el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
   barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
 </footer>
@@ -303,7 +303,7 @@ const FUERZA=['','débil','moderada','fuerte'];
 // chubasco corto no desaparezca dentro de seis horas tranquilas.
 function resumen(a,b){
   const h=D.h, val=(k,i)=>(h[k]&&h[k][i]!=null)?h[k][i]:null;
-  const r={p:0,mm:0,nieve:0,racha:0,tmin:99,tmax:-99,nub:0,bajas:0,tormenta:false,niebla:false};
+  const r={p:0,mm:0,nieve:0,racha:0,tmin:99,tmax:-99,nub:0,con:0,bajas:0,tormenta:false,niebla:false};
   let n=0;
   for(let i=a;i<b;i++){
     const p=val('precipitation',i)||0, cod=val('weather_code',i), T=val('temperature_2m',i);
@@ -311,13 +311,14 @@ function resumen(a,b){
     r.nieve=Math.max(r.nieve,val('snowfall',i)||0);
     r.racha=Math.max(r.racha,val('wind_gusts_10m',i)||0);
     if(T!=null){ r.tmin=Math.min(r.tmin,T); r.tmax=Math.max(r.tmax,T); }
-    r.nub+=val('cloud_cover',i)||0;
+    const c=D.nub[i]; if(c>=NUBMIN){ r.nub+=c; r.con++; }
     r.bajas+=Math.max(val('cloud_cover_low',i)||0,val('cloud_cover_mid',i)||0);
     if(cod>=95)r.tormenta=true;
     if(cod===45||cod===48)r.niebla=true;
     n++;
   }
-  r.nub/=n; r.bajas/=n;
+  // El porcentaje es el de las horas con nube; si son minoría, el tramo es despejado
+  r.nub=r.con*2>=n?r.nub/r.con:0; r.bajas/=n;
   return r;
 }
 // Lo que cae, si es que cae algo
@@ -336,9 +337,9 @@ function iconoCielo(r,dia){
   if(cae&&dia&&r.nub<65){ if(cae==='lluvia1')return 'solluvia1'; if(cae==='lluvia2')return 'solluvia2'; }
   if(cae) return cae;
   if(r.niebla) return 'niebla';
-  if(r.nub<15) return dia?'sol':'luna';
-  if(r.nub<45) return dia?'solnube1':'lunanube1';
-  if(r.nub<80) return dia?'solnube3':'lunanube3';
+  if(r.nub<NUBMIN) return dia?'sol':'luna';   // los mismos cortes de los grises del dibujo
+  if(r.nub<50) return dia?'solnube1':'lunanube1';
+  if(r.nub<75) return dia?'solnube3':'lunanube3';
   // Cubierto: si es solo nube alta y fina se queda clara; oscura solo si hay techo bajo
   return r.bajas>=75?'nubeoscura':r.bajas>=35?'nubegris':'nube';
 }
@@ -346,19 +347,38 @@ function iconoCielo(r,dia){
 function iconoCerro(r){
   return iconoCaida(r)||(r.racha<20?'brisa':r.racha<40?'viento':r.racha<60?'manga':'mangafuerte');
 }
-// Bloques de seis horas de reloj: 00-06, 06-12, 12-18 y 18-24
+// Un icono cada unas seis horas, pero los cortes no son de reloj: se ponen donde cambia el
+// cielo. Asi la luna con nube queda encima de la nube dibujada y no de la hora en que ya
+// despejo. De todas las maneras de partir el pronostico en tramos de 5 a 8 horas se toma la
+// que deja menos horas bajo un icono que no les corresponde.
 let BLOQ=[];
 function armaBloques(){
-  BLOQ=[];
-  let i=0;
-  while(i<D.n){
-    const q=Math.floor(hv(i).getHours()/6), d=hv(i).getDate(); let j=i;
-    while(j<D.n&&Math.floor(hv(j).getHours()/6)===q&&hv(j).getDate()===d)j++;
-    if(j-i>=4){
-      const r=resumen(i,j), m=Math.floor((i+j)/2);
-      BLOQ.push({x:(X(i)+X(j-1))/2, r:r, cielo:iconoCielo(r,esDeDia(hv(m))), cerro:iconoCerro(r)});
+  const n=D.n, MIN=5, MAX=8, H=[];
+  for(let i=0;i<n;i++){
+    const r=resumen(i,i+1), v=D.nub[i];
+    H.push({t:iconoCaida(r)||r.niebla?2:v>=NUBMIN?1:0, g:v<NUBMIN?0:v<50?1:v<75?2:3, d:esDeDia(hv(i))});
+  }
+  const costo=function(a,b){
+    const m=H[Math.floor((a+b-1)/2)], m2=H[Math.ceil((a+b-1)/2)];
+    let con=0, cae=false, q=0;
+    for(let i=a;i<b;i++){ if(H[i].t===2)cae=true; if(D.nub[i]>=NUBMIN)con++; }
+    const t=cae?2:con*2>=b-a?1:0;
+    for(let i=a;i<b;i++) q+=(H[i].t!==t?2:0)+(H[i].d!==m.d?1:0)+Math.abs(H[i].g-m.g)*.3;
+    if(m.t!==t||m2.t!==t)q+=20;              // lo que esta justo debajo del icono manda
+    return q+(b-a-6)*(b-a-6)*.08;
+  };
+  const M=[0], de=[0];
+  for(let b=1;b<=n;b++){
+    M[b]=1e9;
+    for(let a=Math.max(0,b-MAX);a<=b-Math.min(MIN,n);a++){
+      const q=M[a]+costo(a,b); if(q<M[b]){ M[b]=q; de[b]=a; }
     }
-    i=j;
+  }
+  BLOQ=[];
+  for(let b=n;b>0&&M[b]<1e9;b=de[b]){
+    const a=de[b], r=resumen(a,b);
+    BLOQ.unshift({a:a, b:b, x:(X(a)+X(b-1))/2, r:r,
+      cielo:iconoCielo(r,H[Math.floor((a+b-1)/2)].d), cerro:iconoCerro(r)});
   }
 }
 // El movimiento sale del pronostico: mas racha, mas vaiven; con tormenta, sacudida
@@ -424,7 +444,7 @@ function mideGrafico(){
   eje.width=Math.round(ML*DPR); eje.height=Math.round(GH*DPR);
   eje.style.width=ML+'px'; eje.style.height=GH+'px';
   ec.setTransform(DPR,0,0,DPR,0,0);
-  calculaEscalas(); armaBloques();
+  calculaEscalas(); tablaNubes(); armaBloques();
   quieto=null;
 }
 
@@ -613,14 +633,17 @@ function panelTemp(c){
 // una hora y la siguiente y entre una altura y la otra, y recien al final se corta en
 // los cinco escalones. Cortar al final y no antes es lo que da el borde limpio y curvo
 // de los meteogramas de siempre, en vez de una cuadricula o una nube de humo.
-let masc=null;             // la forma de las nubes, para recortar lo que se mueve adentro
-function campoNubes(c){
-  const n=D.n, anchoCSS=PH*n, altoCSS=F.prec, esc2=Math.max(2,DPR);
-  const W=Math.max(1,Math.round(anchoCSS*esc2)), H=Math.max(1,Math.round(altoCSS*esc2));
-  const off=document.createElement('canvas'); off.width=W; off.height=H;
-  const oc=off.getContext('2d'), im=oc.createImageData(W,H), da=im.data;
+const base=function(f,tope){              // pesos de una spline cubica: bordes redondos
+  const i=Math.floor(f), u=f-i, v=1-u, lim=k=>Math.max(0,Math.min(tope-1,k));
+  return [lim(i-1),lim(i),lim(i+1),lim(i+2),
+          v*v*v/6,(3*u*u*u-6*u*u+4)/6,(3*v*v*v-6*v*v+4)/6,u*u*u/6];
+};
+// La nubosidad en una tabla de horas por alturas. De aqui salen el dibujo, los iconos y el
+// "nubes %" del texto, para que los tres digan siempre lo mismo.
+const NR=30, NUBMIN=10;        // menos del 10%: cielo limpio
+function tablaNubes(){
   // Tabla de horas por alturas (parejas en pantalla), y encima una superficie suave
-  const NR=30, G=new Float32Array(NR*n), kms=NIV.map(q=>q[1]), S=NIV.map(q=>D.h['niv_'+q[0]]||[]);
+  const n=D.n, G=new Float32Array(NR*n), kms=NIV.map(q=>q[1]), S=NIV.map(q=>D.h['niv_'+q[0]]||[]);
   for(let r=0;r<NR;r++){
     const km=altDe((r+.5)/NR); let a=-1; while(a+1<kms.length&&kms[a+1]<=km)a++;
     const lo=a<0?0:kms[a], hi=a+1<kms.length?kms[a+1]:kms[a]+1.2, u=(km-lo)/(hi-lo);
@@ -636,21 +659,36 @@ function campoNubes(c){
       for(let i=0;i<largo;i++)G[j*salto+i*paso]=o[i]; }
   };
   realza(1,n,NR,n); realza(n,NR,n,1);
-  const base=function(f,tope){              // pesos de una spline cubica: bordes redondos
-    const i=Math.floor(f), u=f-i, v=1-u, lim=k=>Math.max(0,Math.min(tope-1,k));
-    return [lim(i-1),lim(i),lim(i+1),lim(i+2),
-            v*v*v/6,(3*u*u*u-6*u*u+4)/6,(3*v*v*v-6*v*v+4)/6,u*u*u/6];
-  };
+  D.campo=G;
+  // Lo que se ve dibujado en cada hora: lo mas cargado por encima de la cumbre
+  D.nub=new Array(n).fill(0);
+  const y0=fAlt(ALT/1000);
+  for(let k=0;k<=120;k++){
+    const b=base(Math.min(1,y0+(1-y0)*k/120)*NR-.5,NR);
+    for(let i=0;i<n;i++){
+      const q=base(i,n); let v=0;
+      for(let a=0;a<4;a++)for(let e=0;e<4;e++) v+=G[b[a]*n+q[e]]*b[4+a]*q[4+e];
+      if(v>D.nub[i])D.nub[i]=Math.min(100,v);
+    }
+  }
+}
+let masc=null;             // la forma de las nubes, para recortar lo que se mueve adentro
+function campoNubes(c){
+  const n=D.n, anchoCSS=PH*n, altoCSS=F.prec, esc2=Math.max(2,DPR);
+  const W=Math.max(1,Math.round(anchoCSS*esc2)), H=Math.max(1,Math.round(altoCSS*esc2));
+  const off=document.createElement('canvas'); off.width=W; off.height=H;
+  const oc=off.getContext('2d'), im=oc.createImageData(W,H), da=im.data;
+  const G=D.campo;
   const bx=[]; for(let x=0;x<W;x++)bx.push(base((x+.5)/W*n-.5,n));
   const fila=new Float32Array(n);
   for(let y=0;y<H;y++){
     const b=base((1-(y+.5)/H)*NR-.5,NR); let hay=0;
     for(let i=0;i<n;i++){ fila[i]=G[b[0]*n+i]*b[4]+G[b[1]*n+i]*b[5]+G[b[2]*n+i]*b[6]+G[b[3]*n+i]*b[7];
       if(fila[i]>hay)hay=fila[i]; }
-    if(hay<10)continue;
+    if(hay<NUBMIN)continue;
     for(let x=0;x<W;x++){
       const q=bx[x], v=fila[q[0]]*q[4]+fila[q[1]]*q[5]+fila[q[2]]*q[6]+fila[q[3]]*q[7];
-      if(v<10)continue;                        // menos del 10%: cielo limpio, no se pinta
+      if(v<NUBMIN)continue;                        // menos del 10%: cielo limpio, no se pinta
       const g=v<25?217:v<50?184:v<75?150:v<90?110:77, k=(y*W+x)*4;   // los de la leyenda
       da[k]=da[k+1]=da[k+2]=g; da[k+3]=255;
     }
@@ -959,7 +997,7 @@ function pintaLectura(i){
     '<b>'+nom.charAt(0).toUpperCase()+nom.slice(1)+' '+dosd(f.getDate())+'/'+dosd(f.getMonth()+1)+
     ' · '+dosd(f.getHours())+':00</b>'+(i===iAhora?' (ahora)':'')+
     ' · <b>'+(T==null?'—':T.toFixed(1)+' °C')+'</b>'+(real?' medidos en el cerro':'')+
-    ' · nubes '+Math.round((h.cloud_cover&&h.cloud_cover[i])||0)+'%'+
+    ' · nubes '+Math.round(D.nub[i]||0)+'%'+
     ' · viento <b>'+Math.round((h.wind_speed_10m&&h.wind_speed_10m[i])||0)+'</b> km/h del '+
     rumbo(h.wind_direction_10m?h.wind_direction_10m[i]:null)+
     ' (racha '+Math.round((h.wind_gusts_10m&&h.wind_gusts_10m[i])||0)+')'+
