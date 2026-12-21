@@ -56,7 +56,12 @@ De noche el icono lleva **la luna en la fase de esa fecha** (`fase`, fórmula co
 Meeus) y delante la nube, la lluvia, la nieve o la tormenta que toque. `lunas.webp` trae la
 luna llena, la nueva y las nubes sueltas; la página las junta. La luz va como se ve desde
 el hemisferio sur: creciente a la izquierda, menguante a la derecha. Con techo bajo
-cerrado no se dibuja la luna.
+cerrado no se dibuja la luna, y si a esa hora está bajo el horizonte el icono va sin ella.
+
+La franja **luna**, arriba, va desde que sale hasta que se esconde, también de día
+(`lunaAlt`, serie corta del Astronomical Almanac). Nueve salidas y puestas de diciembre de
+2026 y enero de 2027 dieron lo mismo que el Observatorio Naval de EE.UU., con 1 minuto de
+diferencia como máximo. Es con horizonte plano: los cerros pueden taparla unos minutos.
 
 La cantidad de gotas o copos, su velocidad y su inclinación también salen de los mm y
 del viento de cada hora. La silueta del cerro es un dibujo.

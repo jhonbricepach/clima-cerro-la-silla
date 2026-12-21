@@ -115,7 +115,7 @@
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas son las horas de luz y las azul oscuro con estrellas, la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
-  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur: arriba, el cielo; sobre el
+  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. La franja de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
   barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
 </footer>
@@ -307,7 +307,7 @@ const DISCO={luna:[72,72,60.8],lunanube1:[54.6,69.2,51.9],lunanube3:[61,66.5,56.
   tormenta2:[56.6,49.8,46.7],aguanieve:[62.3,57.6,40.7],nieve1:[60.3,59.6,48],nieve2:[61.3,59.2,40.5],
   niebla:[62,48,42]};
 let hojaL=null; const NOCHE={};
-(function(){ const im=new Image(); im.onload=function(){ hojaL=im; }; im.src='lunas.webp'; })();
+(function(){ const im=new Image(); im.onload=function(){ hojaL=im; quieto=null; }; im.src='lunas.webp'; })();
 
 // Fraccion iluminada (0 nueva, 1 llena) y si va creciendo. Formula corta de Meeus,
 // Astronomical Algorithms, cap. 48.
@@ -318,6 +318,50 @@ function fase(ms){
   const i=180-D0-6.289*Math.sin(L)+2.1*Math.sin(M)-1.274*Math.sin(2*D-L)-.658*Math.sin(2*D)
           -.214*Math.sin(2*L)-.11*Math.sin(D);
   return {k:(1+Math.cos(i*g))/2, crece:Math.sin(i*g)>0};
+}
+// Altura de la luna sobre el horizonte, en grados, medida desde el punto en que asoma su
+// borde. Serie corta del Astronomical Almanac: acierta la hora de salida en un par de minutos.
+function lunaAlt(ms){
+  const d=ms/86400000+2440587.5-2451545, T=d/36525, g=Math.PI/180;
+  const s=(a,b)=>Math.sin((a+b*T)*g), k=(a,b)=>Math.cos((a+b*T)*g);
+  const l=(218.32+481267.881*T+6.29*s(135,477198.87)-1.27*s(259.3,-413335.36)+.66*s(235.7,890534.22)
+    +.21*s(269.9,954397.74)-.19*s(357.5,35999.05)-.11*s(186.5,966404.03))*g;
+  const b=(5.13*s(93.3,483202.02)+.28*s(228.2,960400.89)-.28*s(318.3,6003.15)-.17*s(217.6,-407332.21))*g;
+  const par=.9508+.0518*k(135,477198.87)+.0095*k(259.3,-413335.36)+.0078*k(235.7,890534.22)+.0028*k(269.9,954397.74);
+  const e=23.439*g, x=Math.cos(b)*Math.cos(l), y=Math.cos(e)*Math.cos(b)*Math.sin(l)-Math.sin(e)*Math.sin(b),
+        z=Math.sin(e)*Math.cos(b)*Math.sin(l)+Math.cos(e)*Math.sin(b);
+  const H=(280.46061837+360.98564736629*d+LON)*g-Math.atan2(y,x), dec=Math.asin(z), f=LAT*g;
+  return Math.asin(Math.sin(f)*Math.sin(dec)+Math.cos(f)*Math.cos(dec)*Math.cos(H))/g-(.7275*par-.5667);
+}
+// Los ratos en que la luna esta sobre el horizonte: [sale, se pone], en milisegundos
+function pasosLuna(de,a){
+  const o=[], P=600000; let v=lunaAlt(de), sale=v>0?de:null;
+  for(let t=de+P;t<=a;t+=P){
+    const w=lunaAlt(t), q=t-P*w/(w-v);
+    if(v<=0&&w>0)sale=q;
+    if(v>0&&w<=0&&sale!=null){ o.push([sale,q]); sale=null; }
+    v=w;
+  }
+  if(sale!=null)o.push([sale,a]);
+  return o;
+}
+const lunaArriba=ms=>D.luna.some(q=>ms>=q[0]&&ms<=q[1]);
+const horaDe=ms=>new Date(ms+Date.parse(D.h.time[0]+':00Z')-D.utc[0]+30000).toISOString().slice(11,16);
+// La franja de arriba: desde que asoma la luna hasta que se esconde, con sus horas
+function franjaLuna(c){
+  const y=35, h=16, der=GW-MR, xt=ms=>X((ms-D.utc[0])/3600000);
+  c.save(); c.font='600 11px system-ui,sans-serif'; c.textBaseline='middle';
+  c.fillStyle='#eef1f5'; c.fillRect(ML,y-h/2,der-ML,h);
+  for(const q of D.luna){
+    const a=xt(q[0]), b=xt(q[1]), x0=Math.max(ML,a), x1=Math.min(der,b); if(x1-x0<4)continue;
+    c.fillStyle='#22356b'; c.beginPath(); c.roundRect(x0,y-h/2,x1-x0,h,h/2); c.fill();
+    c.fillStyle='#fff'; let i=x0+6;
+    if(hojaL&&x1-x0>22){ dibujaLuna(c,x0+h/2+1,y,h/2,fase((q[0]+q[1])/2)); i=x0+h+5; }
+    let d=x1-6;
+    if(b<=der&&d-i>32){ c.textAlign='right'; c.fillText(horaDe(q[1]),d,y+.5); d-=36; }
+    if(a>=ML&&d-i>28){ c.textAlign='left'; c.fillText(horaDe(q[0]),i,y+.5); }
+  }
+  c.restore();
 }
 // La luna como se ve desde Chile: en el hemisferio sur la creciente se ilumina por la
 // izquierda y la menguante por la derecha, al reves que en los dibujos del norte.
@@ -333,17 +377,23 @@ function dibujaLuna(c,x,y,R,f){
   c.drawImage(hojaL,0,0,CEL,CEL,-L/2,-L/2,L,L);
   c.restore();
 }
-function iconoNoche(nom,ms){
+function iconoNoche(nom,ms,arriba){
   if(nom==='nubegris')nom='nube';
   if(!hojaL||!hoja||!DISCO[nom])return null;   // techo bajo cerrado: la luna no se ve
-  const f=fase(ms), id=nom+Math.round(f.k*50)+f.crece;
+  const f=fase(ms), id=nom+(arriba?Math.round(f.k*50)+''+f.crece:'sin');
   if(NOCHE[id])return NOCHE[id];
   const a=document.createElement('canvas'), o=document.createElement('canvas');
   a.width=a.height=o.width=o.height=CEL;
   const c=a.getContext('2d'), d=DISCO[nom], k=NOML.indexOf(nom);
   c.save();                                 // que no asome por debajo de la nube
   if(k>4){ c.beginPath(); c.rect(0,0,CEL,d[1]+d[2]*.55); c.clip(); }
-  dibujaLuna(c,d[0],d[1],d[2],f); c.restore();
+  if(arriba)dibujaLuna(c,d[0],d[1],d[2],f);
+  else if(nom==='luna')for(const q of [[60,62,34],[106,96,21],[104,36,14],[44,112,13]]){  // despejado y sin luna
+    c.fillStyle='#ffe27a'; c.beginPath();
+    for(let j=0;j<8;j++){ const a=j*Math.PI/4, z=j%2?q[2]*.27:q[2]; c.lineTo(q[0]+Math.sin(a)*z,q[1]-Math.cos(a)*z); }
+    c.fill();
+  }
+  c.restore();
   if(nom==='niebla'){ const j=NOMI.indexOf(nom);
     c.drawImage(hoja,(j%6)*CEL,Math.floor(j/6)*CEL,CEL,CEL,0,12,CEL,CEL); }
   else if(k>0) c.drawImage(hojaL,(k%5)*CEL,Math.floor(k/5)*CEL,CEL,CEL,0,0,CEL,CEL);
@@ -409,6 +459,14 @@ function iconoCerro(r){
 // despejo. De todas las maneras de partir el pronostico en tramos de 5 a 8 horas se toma la
 // que deja menos horas bajo un icono que no les corresponde.
 let BLOQ=[];
+// El sol se queda en lo amarillo y la luna en lo oscuro: si el icono pisa el cambio de luz,
+// se corre un poco hacia su lado
+function enSuLado(a,b,H){
+  const n=D.n, m=Math.floor((a+b-1)/2), x=(X(a)+X(b-1))/2, g=Math.min(25,PH*2.3);
+  let i=m, j=m; while(i>0&&H[i-1].d===H[m].d)i--; while(j<n-1&&H[j+1].d===H[m].d)j++;
+  const lo=(i>0?X(i)-PH/2:ML)+g, hi=(j<n-1?X(j)+PH/2:GW-MR)-g;
+  return lo>hi?(j<n-1?lo:hi):Math.max(lo,Math.min(hi,x));   // en los bordes, sin salirse del grafico
+}
 function armaBloques(){
   const n=D.n, MIN=5, MAX=8, H=[];
   for(let i=0;i<n;i++){
@@ -420,7 +478,7 @@ function armaBloques(){
     let con=0, cae=false, q=0;
     for(let i=a;i<b;i++){ if(H[i].t===2)cae=true; if(D.nub[i]>=NUBMIN)con++; }
     const t=cae?2:con*2>=b-a?1:0;
-    for(let i=a;i<b;i++) q+=(H[i].t!==t?2:0)+(H[i].d!==m.d?1:0)+Math.abs(H[i].g-m.g)*.3;
+    for(let i=a;i<b;i++) q+=(H[i].t!==t?2:0)+(H[i].d!==m.d?3:0)+Math.abs(H[i].g-m.g)*.3;
     if(m.t!==t||m2.t!==t)q+=20;              // lo que esta justo debajo del icono manda
     return q+(b-a-6)*(b-a-6)*.08;
   };
@@ -434,9 +492,12 @@ function armaBloques(){
   BLOQ=[];
   for(let b=n;b>0&&M[b]<1e9;b=de[b]){
     const a=de[b], r=resumen(a,b), m=Math.floor((a+b-1)/2);
-    BLOQ.unshift({a:a, b:b, noche:H[m].d?0:D.utc[m], x:(X(a)+X(b-1))/2, r:r,
+    BLOQ.unshift({a:a, b:b, noche:H[m].d?0:D.utc[m], luna:lunaArriba((D.utc[a]+D.utc[b-1])/2), x:enSuLado(a,b,H), r:r,
       cielo:iconoCielo(r,H[m].d), cerro:iconoCerro(r)});
   }
+  // Y que ninguno quede montado en el de al lado
+  const sep=Math.min(52,PH*4.8);
+  for(let i=BLOQ.length-2;i>=0;i--)BLOQ[i].x=Math.min(BLOQ[i].x,BLOQ[i+1].x-sep);
 }
 // El movimiento sale del pronostico: mas racha, mas vaiven; con tormenta, sacudida
 function mueve(nom,r,t,x){
@@ -459,7 +520,7 @@ function iconosVivos(c,t){
   for(const b of BLOQ){
     if(b.x<vis0-40||b.x>vis1+40)continue;
     let m=mueve(b.cielo,b.r,t,b.x);
-    pinta(c,(b.noche&&iconoNoche(b.cielo,b.noche))||b.cielo,b.x+m.dx,altoIcono(b.x,lado)+m.dy,lado,m.g);
+    pinta(c,(b.noche&&iconoNoche(b.cielo,b.noche,b.luna))||b.cielo,b.x+m.dx,altoIcono(b.x,lado)+m.dy,lado,m.g);
     m=mueve(b.cerro,b.r,t,b.x);
     const y=ys+(alto-12)/2;
     pinta(c,b.cerro,b.x+m.dx,y+m.dy,Math.min(lado,alto-10),m.g);
@@ -480,7 +541,7 @@ const gra=$('grafico'), gc=gra.getContext('2d'), scr=$('scroll');
 const eje=$('eje'), ec=eje.getContext('2d');
 let PH=10, GW=0, GH=0, DPR=1;
 const ML=54, MR=46;
-const F={cab:26, ico:66, temp:240, ejeA:20, prec:200, hueco:14, vien:112, ejeB:22};
+const F={cab:46, ico:66, temp:240, ejeA:20, prec:200, hueco:14, vien:112, ejeB:22};
 let yTemp, yPrec, yVien;
 let quieto=null;          // el dibujo fijo, hecho una sola vez
 let esc={};
@@ -501,6 +562,7 @@ function mideGrafico(){
   eje.width=Math.round(ML*DPR); eje.height=Math.round(GH*DPR);
   eje.style.width=ML+'px'; eje.style.height=GH+'px';
   ec.setTransform(DPR,0,0,DPR,0,0);
+  if(!D.luna)D.luna=pasosLuna(D.utc[0]-26*3600000,D.utc[D.n-1]+26*3600000);
   calculaEscalas(); tablaNubes(); armaBloques();
   quieto=null;
 }
@@ -520,6 +582,7 @@ function dibujaEje(){
     ec.save(); ec.translate(15,r[0]); ec.rotate(-Math.PI/2);
     ec.textAlign='center'; ec.fillText(r[1],0,0); ec.restore();
   }
+  ec.textAlign='right'; ec.fillText('luna',ML-7,35);
   ec.strokeStyle='#dde4ea'; ec.lineWidth=1;
   ec.beginPath(); ec.moveTo(ML-.5,0); ec.lineTo(ML-.5,GH); ec.stroke();
 }
@@ -594,11 +657,13 @@ function bandas(c){
     c.fillStyle=g; c.fillRect(ML,q[0],der-ML,q[1]);
   }
   NOX=[]; let fin=ML;
+  const dia0=Object.keys(SOL).map(k=>{ const a=new Date(k); a.setMinutes(SOL[k].sale); return xt(a); });
+  if(dia0.some(x=>x>ML&&x-ML<PH))franja(ML,ML+PH,'#e9ef7c');
   for(const k in SOL){
     const s=SOL[k], a=new Date(k), b=new Date(k); a.setMinutes(s.sale); b.setMinutes(s.pone);
     if(xt(b)<=xt(a))continue;
     franja(xt(a),xt(b),'#e9ef7c');
-    if(xt(a)>fin+1)NOX.push([fin,xt(a)]);
+    if(xt(a)>fin+PH)NOX.push([fin,xt(a)]);
     fin=xt(b);
   }
   if(der>fin+1)NOX.push([fin,der]);
@@ -907,7 +972,7 @@ function dibujaQuieto(){
   off.width=gra.width; off.height=gra.height;
   const c=off.getContext('2d'); c.setTransform(DPR,0,0,DPR,0,0);
   c.fillStyle='#ffffff'; c.fillRect(0,0,GW,GH);
-  bandas(c); cabecera(c); panelTemp(c); ejeHoras(c,yTemp+F.temp);
+  bandas(c); cabecera(c); franjaLuna(c); panelTemp(c); ejeHoras(c,yTemp+F.temp);
   panelPrec(c); panelViento(c); ejeHoras(c,yVien+F.vien);
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   c.strokeRect(ML+.5, yTemp+.5,   GW-ML-MR-1, F.temp-1);
@@ -1086,6 +1151,10 @@ function pintaGrafico(t){
 
 const RUMBO=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
 const rumbo=d=>d==null?'—':RUMBO[Math.round(d/22.5)%16];
+function textoLuna(ms){
+  const q=D.luna.find(q=>ms<=q[1]); if(!q)return '';
+  return ms>=q[0]?' · luna a la vista hasta las <b>'+horaDe(q[1])+'</b>':' · la luna sale a las <b>'+horaDe(q[0])+'</b>';
+}
 function pintaLectura(i){
   if(!D)return;
   if(i==null)i=iAhora;
@@ -1105,7 +1174,7 @@ function pintaLectura(i){
     ' · lluvia '+(((h.precipitation&&h.precipitation[i])||0).toFixed(1))+' mm'+
     (fuerza((h.precipitation&&h.precipitation[i])||0)?' ('+FUERZA[fuerza(h.precipitation[i])]+')':'')+
     ((h.snowfall&&h.snowfall[i]>=0.05)?' · nieve '+h.snowfall[i].toFixed(1)+' cm':'')+
-    (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'');
+    (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'')+textoLuna(i===iAhora?Date.now():D.utc[i]);
 }
 
 /* ---------- la estacion del cerro, la que publica ESO ---------- */
