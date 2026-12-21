@@ -99,20 +99,16 @@ imagen y se comprobó contra la línea de costa. Con eso cada cuadro se endereza
 recuadro del cerro. La imagen pesa unos 4 MB, así que no se baja hasta que esa
 parte de la página asoma en pantalla.
 
-### La temperatura manda la del cerro
+### La temperatura de ahora es la del cerro
 
-La curva no es la del modelo tal cual. El modelo da de más en la tarde y de menos en la
-madrugada, siempre parecido, así que se corrige en dos pasos:
+La curva es la de los modelos. Cerca de la hora actual se corre para que pase por lo que
+marca la estación de ESO (el punto blanco), y ese ajuste se apaga en unas 5 horas.
 
-1. Una tabla (`SESGO`) con lo que se equivoca cada mes a cada hora, sacada de comparar
-   7638 horas del archivo de ESO con el pronóstico, de diciembre de 2025 a diciembre
-   de 2026.
-2. Lo que marca ahora la estación: la curva pasa por ese valor, y la diferencia se va
-   olvidando en unas 12 horas.
-
-Error medio, probado en semanas que no se usaron para hacer la tabla: 2,5 °C el modelo
-solo, 1,1 °C con la tabla, y 0,8 °C a tres horas sumando lo medido. Se probó con el
-pronóstico archivado, que es de pocas horas de adelanto: a varios días el error es mayor.
+Ojo con los días siguientes: comparando 7638 horas del archivo de ESO, de diciembre de
+2025 a diciembre de 2026, el pronóstico se equivoca 2,5 °C en promedio, casi siempre por
+2 o 3 °C de más en la tarde y de menos en la madrugada. Se probó corregirlo con una tabla
+por mes y hora (bajaba el error a 1,1 °C, commit `c6d4b73`), pero la curva perdía la forma
+que se quería y se dejó la del modelo.
 
 ### ¿Llegan nubes al cerro?
 
