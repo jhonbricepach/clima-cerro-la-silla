@@ -115,7 +115,7 @@
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas son las horas de luz y las blancas la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
-  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo: arriba, el cielo; sobre el
+  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur: arriba, el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
   barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
 </footer>
@@ -289,10 +289,67 @@ let hoja=null;
   im.src='iconos.webp';
 })();
 function pinta(c,nom,x,y,lado,giro){
+  if(nom&&nom.getContext){ c.drawImage(nom,x-lado/2,y-lado/2,lado,lado); return; }
   const k=NOMI.indexOf(nom); if(!hoja||k<0)return;
   c.save(); c.translate(x,y); if(giro)c.rotate(giro);
   c.drawImage(hoja,(k%6)*CEL,Math.floor(k/6)*CEL,CEL,CEL,-lado/2,-lado/2,lado,lado);
   c.restore();
+}
+/* ---------- de noche, la luna con la fase que le toca ---------- */
+
+// lunas.webp: celdas de 144 px, 5 por fila. Las dos primeras son la luna llena y la nueva;
+// las demas, solo la nube y lo que cae, sin luna. La luna se arma aparte y va detras.
+const NOML=['llena','nueva','lunanube1','lunanube3','nube','lluvia1','lluvia2','lluvia3',
+  'tormenta1','tormenta2','aguanieve','nieve1','nieve2'];
+// Donde va la luna detras de cada nube: [x, y, radio] dentro de la celda
+const DISCO={luna:[72,72,60.8],lunanube1:[54.6,69.2,51.9],lunanube3:[61,66.5,56.9],nube:[57.6,65.9,35.2],
+  lluvia1:[59.1,59.6,49.5],lluvia2:[60.9,57.6,50.2],lluvia3:[61.3,56,50.8],tormenta1:[56.9,51.2,48.1],
+  tormenta2:[56.6,49.8,46.7],aguanieve:[62.3,57.6,40.7],nieve1:[60.3,59.6,48],nieve2:[61.3,59.2,40.5],
+  niebla:[62,48,42]};
+let hojaL=null; const NOCHE={};
+(function(){ const im=new Image(); im.onload=function(){ hojaL=im; }; im.src='lunas.webp'; })();
+
+// Fraccion iluminada (0 nueva, 1 llena) y si va creciendo. Formula corta de Meeus,
+// Astronomical Algorithms, cap. 48.
+function fase(ms){
+  const T=(ms/86400000+2440587.5-2451545)/36525, g=Math.PI/180;
+  const D0=297.8501921+445267.1114034*T, D=D0*g, M=(357.5291092+35999.0502909*T)*g,
+        L=(134.9633964+477198.8675055*T)*g;
+  const i=180-D0-6.289*Math.sin(L)+2.1*Math.sin(M)-1.274*Math.sin(2*D-L)-.658*Math.sin(2*D)
+          -.214*Math.sin(2*L)-.11*Math.sin(D);
+  return {k:(1+Math.cos(i*g))/2, crece:Math.sin(i*g)>0};
+}
+// La luna como se ve desde Chile: en el hemisferio sur la creciente se ilumina por la
+// izquierda y la menguante por la derecha, al reves que en los dibujos del norte.
+function dibujaLuna(c,x,y,R,f){
+  const L=144*R/DISCO.luna[2];
+  c.save(); c.translate(x,y); if(!f.crece)c.scale(-1,1);
+  c.drawImage(hojaL,CEL,0,CEL,CEL,-L/2,-L/2,L,L);
+  const q=R+2;
+  c.beginPath(); c.arc(0,0,q,-Math.PI/2,Math.PI/2,true);
+  c.ellipse(0,0,Math.abs(1-2*f.k)*q,q,0,Math.PI/2,-Math.PI/2,f.k>.5);
+  c.clip();
+  if(!f.crece)c.scale(-1,1);               // la textura no se da vuelta, solo la luz
+  c.drawImage(hojaL,0,0,CEL,CEL,-L/2,-L/2,L,L);
+  c.restore();
+}
+function iconoNoche(nom,ms){
+  if(nom==='nubegris')nom='nube';
+  if(!hojaL||!hoja||!DISCO[nom])return null;   // techo bajo cerrado: la luna no se ve
+  const f=fase(ms), id=nom+Math.round(f.k*50)+f.crece;
+  if(NOCHE[id])return NOCHE[id];
+  const a=document.createElement('canvas'), o=document.createElement('canvas');
+  a.width=a.height=o.width=o.height=CEL;
+  const c=a.getContext('2d'), d=DISCO[nom], k=NOML.indexOf(nom);
+  c.save();                                 // que no asome por debajo de la nube
+  if(k>4){ c.beginPath(); c.rect(0,0,CEL,d[1]+d[2]*.55); c.clip(); }
+  dibujaLuna(c,d[0],d[1],d[2],f); c.restore();
+  if(nom==='niebla'){ const j=NOMI.indexOf(nom);
+    c.drawImage(hoja,(j%6)*CEL,Math.floor(j/6)*CEL,CEL,CEL,0,12,CEL,CEL); }
+  else if(k>0) c.drawImage(hojaL,(k%5)*CEL,Math.floor(k/5)*CEL,CEL,CEL,0,0,CEL,CEL);
+  const e=o.getContext('2d');
+  e.shadowColor='rgba(20,35,60,.45)'; e.shadowBlur=7; e.shadowOffsetY=4; e.drawImage(a,0,0);
+  return NOCHE[id]=o;
 }
 // Lluvia en mm por hora. Los cortes de 2,5 y 7,6 son los habituales entre debil,
 // moderada y fuerte; por debajo de 0,1 no se cuenta como lluvia.
@@ -376,9 +433,9 @@ function armaBloques(){
   }
   BLOQ=[];
   for(let b=n;b>0&&M[b]<1e9;b=de[b]){
-    const a=de[b], r=resumen(a,b);
-    BLOQ.unshift({a:a, b:b, x:(X(a)+X(b-1))/2, r:r,
-      cielo:iconoCielo(r,H[Math.floor((a+b-1)/2)].d), cerro:iconoCerro(r)});
+    const a=de[b], r=resumen(a,b), m=Math.floor((a+b-1)/2);
+    BLOQ.unshift({a:a, b:b, noche:H[m].d?0:D.utc[m], x:(X(a)+X(b-1))/2, r:r,
+      cielo:iconoCielo(r,H[m].d), cerro:iconoCerro(r)});
   }
 }
 // El movimiento sale del pronostico: mas racha, mas vaiven; con tormenta, sacudida
@@ -402,7 +459,7 @@ function iconosVivos(c,t){
   for(const b of BLOQ){
     if(b.x<vis0-40||b.x>vis1+40)continue;
     let m=mueve(b.cielo,b.r,t,b.x);
-    pinta(c,b.cielo,b.x+m.dx,altoIcono(b.x,lado)+m.dy,lado,m.g);
+    pinta(c,(b.noche&&iconoNoche(b.cielo,b.noche))||b.cielo,b.x+m.dx,altoIcono(b.x,lado)+m.dy,lado,m.g);
     m=mueve(b.cerro,b.r,t,b.x);
     const y=ys+(alto-12)/2;
     pinta(c,b.cerro,b.x+m.dx,y+m.dy,Math.min(lado,alto-10),m.g);

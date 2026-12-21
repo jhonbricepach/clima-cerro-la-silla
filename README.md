@@ -51,6 +51,12 @@ el viento manda la hora más intensa del tramo, no el promedio. Arriba va el cie
 | Cielo (% de nubes) | 10 · 50 · 75, los mismos cortes de los grises; cubierto se oscurece solo si hay nube baja o media |
 | Temperatura | copo a 0° o menos · termómetro azul hasta 3° · rojo desde 30° |
 
+De noche el icono lleva **la luna en la fase de esa fecha** (`fase`, fórmula corta de
+Meeus) y delante la nube, la lluvia, la nieve o la tormenta que toque. `lunas.webp` trae la
+luna llena, la nueva y las nubes sueltas; la página las junta. La luz va como se ve desde
+el hemisferio sur: creciente a la izquierda, menguante a la derecha. Con techo bajo
+cerrado no se dibuja la luna.
+
 La cantidad de gotas o copos, su velocidad y su inclinación también salen de los mm y
 del viento de cada hora. La silueta del cerro es un dibujo.
 
