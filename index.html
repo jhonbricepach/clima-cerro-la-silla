@@ -492,12 +492,21 @@ function armaBloques(){
   BLOQ=[];
   for(let b=n;b>0&&M[b]<1e9;b=de[b]){
     const a=de[b], r=resumen(a,b), m=Math.floor((a+b-1)/2);
-    BLOQ.unshift({a:a, b:b, noche:H[m].d?0:D.utc[m], luna:lunaArriba((D.utc[a]+D.utc[b-1])/2), x:enSuLado(a,b,H), r:r,
+    BLOQ.unshift({a:a, b:b, noche:H[m].d?0:D.utc[m], x:enSuLado(a,b,H), r:r,
       cielo:iconoCielo(r,H[m].d), cerro:iconoCerro(r)});
   }
   // Y que ninguno quede montado en el de al lado
   const sep=Math.min(52,PH*4.8);
   for(let i=BLOQ.length-2;i>=0;i--)BLOQ[i].x=Math.min(BLOQ[i].x,BLOQ[i+1].x-sep);
+  // Con luna solo si el icono entero cae mientras esta arriba; si basta con correrlo, se corre
+  const xt=ms=>X((ms-D.utc[0])/3600000), g=Math.min(48,PH*6*0.74)/2;
+  BLOQ.forEach(function(b,i){
+    if(!b.noche)return;
+    const q=D.luna.find(q=>xt(q[0])<b.x+g&&xt(q[1])>b.x-g); if(!q)return;
+    const x=Math.max(xt(q[0])+g,Math.min(xt(q[1])-g,b.x)), s=esDeDia(new Date(hv(0).getTime()+((x-ML)/PH-.5)*3600000));
+    const cabe=(!i||x-BLOQ[i-1].x>=sep-.5)&&(i===BLOQ.length-1?x<=GW-MR-g:BLOQ[i+1].x-x>=sep-.5);
+    if(x===b.x||(!s&&cabe&&Math.abs(x-b.x)<PH*2.5)){ b.x=x; b.luna=true; }
+  });
 }
 // El movimiento sale del pronostico: mas racha, mas vaiven; con tormenta, sacudida
 function mueve(nom,r,t,x){
@@ -522,18 +531,21 @@ function armaLunasDia(){
   const S=BLOQ.map(b=>({x:b.x,y:altoIcono(b.x,lado),dia:!b.noche}));
   for(const d of DIX)for(const q of D.luna){
     const a=Math.max(d[0],xt(q[0])), b=Math.min(d[1],xt(q[1])); if(b-a<PH*.7)continue;
-    // si el rato es mas angosto que el dibujo, se ensancha hacia el lado del dia
-    let x0=a+R+2, x1=b-R-2;
-    if(x0>x1){ if(b>=d[1]-1)x0=x1; else if(a<=d[0]+1)x1=x0; else x0=x1=(a+b)/2; }
+    // El borde izquierdo nunca va antes de que salga ni el derecho despues de que se esconda.
+    // Si sale de dia se dibuja justo desde esa hora, y puede seguir hacia la noche.
+    const sale=xt(q[0])+R+.5, pone=xt(q[1])-R-.5, naceHoy=xt(q[0])>d[0];
+    let x0=Math.max(sale,d[0]+R+.5), x1=Math.min(pone,d[1]-R);
+    if(x0>x1){ if(naceHoy)x1=x0; else x0=x1; }
     let mejor=null;
     for(let x=x0;x<=x1+.1;x+=3){
       const i=Math.max(0,Math.min(D.n-1,Math.round((x-ML)/PH-.5)));
-      if(D.nub[i]>=75)continue;                 // con el cielo tapado no se ve
+      if(D.nub[i]>=75){ if(naceHoy)break; continue; }                 // con el cielo tapado no se ve
       let piso=yTemp+F.temp; for(const p of curva)if(Math.abs(p[0]-x)<R+2&&p[1]<piso)piso=p[1];
       for(let y=yTemp+R+4;y<=piso-R-5;y+=3){
         let sol=1e9, pisa=false;
         for(const s of S){ const h=Math.hypot(s.x-x,s.y-y);
           if(h<lado/2+R-1)pisa=true; if(s.dia&&h<sol)sol=h; }
+        if(naceHoy)sol+=(x-x0)*1000;           // pegada a su hora de salida
         if(!pisa&&(!mejor||sol<mejor.q))mejor={x:x,y:y,q:sol,ms:D.utc[0]+((x-ML)/PH-.5)*3600000};
       }
     }
