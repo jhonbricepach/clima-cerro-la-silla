@@ -91,8 +91,9 @@
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas son las horas de luz y las blancas la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
-  Lo que se mueve es adorno: las curvas, las barras y las flechas están donde
-  dicen los datos y no se mueven de ahí.
+  Los iconos resumen seis horas y manda la más intensa: arriba, el cielo; sobre el
+  cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
+  barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
 </footer>
 
 <script>
@@ -194,112 +195,128 @@ function esDeDia(f){
   return m>=s.sale&&m<s.pone;
 }
 
-/* ---------- iconos del tiempo, dibujados a mano ---------- */
+/* ---------- iconos del tiempo, elegidos por intensidad ---------- */
 
-function sol(c,x,y,r){
-  c.save(); c.translate(x,y);
-  // un halo suave alrededor, para que no sea un circulo plano pegado al fondo
-  const h=c.createRadialGradient(0,0,r*.7,0,0,r*2.3);
-  h.addColorStop(0,'rgba(255,206,60,.40)'); h.addColorStop(1,'rgba(255,206,60,0)');
-  c.fillStyle=h; c.beginPath(); c.arc(0,0,r*2.3,0,7); c.fill();
-  // rayos largos y cortos alternados: queda menos rigido que ocho iguales
-  c.strokeStyle='#f0a500'; c.lineCap='round';
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI/6, largo=i%2===0;
-    c.lineWidth=Math.max(1.1,r*(largo?.17:.12));
-    c.beginPath();
-    c.moveTo(Math.cos(a)*r*1.32,Math.sin(a)*r*1.32);
-    c.lineTo(Math.cos(a)*r*(largo?1.95:1.65),Math.sin(a)*r*(largo?1.95:1.65));
-    c.stroke();
+// iconos.webp: una sola imagen con todos los iconos en celdas de 144 px, 6 por fila.
+const NOMI=['sol','solnube1','solnube3','luna','lunanube1','lunanube3','nube','nubegris',
+  'nubeoscura','lluvia1','lluvia2','lluvia3','tormenta1','tormenta2','aguanieve','nieve1',
+  'nieve2','brisa','viento','manga','mangafuerte','niebla','solluvia1','solluvia2',
+  'calor','frio','copo'];
+const CEL=144;
+let hoja=null;
+(function(){
+  const im=new Image();
+  im.onload=function(){
+    // La sombra se deja pintada de una vez: calcularla en cada cuadro sale caro.
+    const o=document.createElement('canvas'); o.width=im.width; o.height=im.height;
+    const c=o.getContext('2d');
+    c.shadowColor='rgba(20,35,60,.45)'; c.shadowBlur=7; c.shadowOffsetY=4;
+    c.drawImage(im,0,0); hoja=o;
+  };
+  im.src='iconos.webp';
+})();
+function pinta(c,nom,x,y,lado,giro){
+  const k=NOMI.indexOf(nom); if(!hoja||k<0)return;
+  c.save(); c.translate(x,y); if(giro)c.rotate(giro);
+  c.drawImage(hoja,(k%6)*CEL,Math.floor(k/6)*CEL,CEL,CEL,-lado/2,-lado/2,lado,lado);
+  c.restore();
+}
+// Lluvia en mm por hora. Los cortes de 2,5 y 7,6 son los habituales entre debil,
+// moderada y fuerte; por debajo de 0,1 no se cuenta como lluvia.
+const fuerza=p=>p<0.1?0:p<2.5?1:p<7.6?2:3;
+const FUERZA=['','débil','moderada','fuerte'];
+
+// Resume un bloque de horas: manda la hora mas intensa, no el promedio, para que un
+// chubasco corto no desaparezca dentro de seis horas tranquilas.
+function resumen(a,b){
+  const h=D.h, val=(k,i)=>(h[k]&&h[k][i]!=null)?h[k][i]:null;
+  const r={p:0,mm:0,nieve:0,racha:0,tmin:99,tmax:-99,nub:0,bajas:0,tormenta:false,niebla:false};
+  let n=0;
+  for(let i=a;i<b;i++){
+    const p=val('precipitation',i)||0, cod=val('weather_code',i), T=val('temperature_2m',i);
+    r.p=Math.max(r.p,p); r.mm+=p;
+    r.nieve=Math.max(r.nieve,val('snowfall',i)||0);
+    r.racha=Math.max(r.racha,val('wind_gusts_10m',i)||0);
+    if(T!=null){ r.tmin=Math.min(r.tmin,T); r.tmax=Math.max(r.tmax,T); }
+    r.nub+=val('cloud_cover',i)||0;
+    r.bajas+=Math.max(val('cloud_cover_low',i)||0,val('cloud_cover_mid',i)||0);
+    if(cod>=95)r.tormenta=true;
+    if(cod===45||cod===48)r.niebla=true;
+    n++;
   }
-  const g=c.createRadialGradient(-r*.32,-r*.36,r*.08,0,0,r);
-  g.addColorStop(0,'#fff3b0'); g.addColorStop(.55,'#ffd21e'); g.addColorStop(1,'#f3a416');
-  c.fillStyle=g; c.beginPath(); c.arc(0,0,r,0,7); c.fill();
-  c.restore();
+  r.nub/=n; r.bajas/=n;
+  return r;
 }
-// El creciente se hace con dos circulos y relleno "par-impar": el de adentro queda
-// hueco. Antes se borraba con destination-out, que abre un agujero de verdad en el
-// dibujo y deja ver lo que haya debajo.
-function luna(c,x,y,r,tono,halo){
-  c.save(); c.translate(x,y);
-  if(halo){
-    const h=c.createRadialGradient(0,0,r*.8,0,0,r*2.6);
-    h.addColorStop(0,'rgba(214,230,255,.22)'); h.addColorStop(1,'rgba(214,230,255,0)');
-    c.fillStyle=h; c.beginPath(); c.arc(0,0,r*2.6,0,7); c.fill();
+// Lo que cae, si es que cae algo
+function iconoCaida(r){
+  const f=fuerza(r.p);
+  if(r.tormenta) return f>=2?'tormenta2':'tormenta1';
+  if(r.nieve>=0.05){                          // en cm por hora
+    // Open-Meteo: 1 cm de nieve son unos 0,7 mm de agua. Lo que sobra cayo como lluvia.
+    if(r.p-r.nieve*0.7>=0.3) return 'aguanieve';
+    return r.nieve>=1?'nieve2':'nieve1';
   }
-  c.fillStyle=tono||'#eef3fa';
-  c.beginPath();
-  c.arc(0,0,r,0,Math.PI*2);
-  c.arc(r*.52,-r*.3,r*.9,0,Math.PI*2);
-  c.fill('evenodd');
-  c.restore();
+  return f?'lluvia'+f:null;
 }
-// Cinco bultos en vez de tres, con el borde de abajo recto y un degradado de arriba
-// (claro) hacia abajo (gris): es lo que hace que parezca una nube y no tres circulos.
-function nube(c,x,y,r,tono,sombra){
-  c.save(); c.translate(x,y);
-  const base=tono||'#b8c6d4';
-  const g=c.createLinearGradient(0,-r*1.15,0,r*.7);
-  g.addColorStop(0,'#ffffff'); g.addColorStop(.42,base); g.addColorStop(1,mezcla(base,-26));
-  c.fillStyle=sombra===false?base:g;
-  c.beginPath();
-  c.arc(-r*.95,r*.18,r*.50,0,7);
-  c.arc(-r*.46,r*.00,r*.70,0,7);
-  c.arc( r*.10,-r*.30,r*.86,0,7);
-  c.arc( r*.72,r*.02,r*.64,0,7);
-  c.arc( r*1.12,r*.22,r*.44,0,7);
-  c.rect(-r*.98,r*.14,r*2.12,r*.52);
-  c.fill();
-  c.restore();
+function iconoCielo(r,dia){
+  const cae=iconoCaida(r);
+  if(cae&&dia&&r.nub<65){ if(cae==='lluvia1')return 'solluvia1'; if(cae==='lluvia2')return 'solluvia2'; }
+  if(cae) return cae;
+  if(r.niebla) return 'niebla';
+  if(r.nub<15) return dia?'sol':'luna';
+  if(r.nub<45) return dia?'solnube1':'lunanube1';
+  if(r.nub<80) return dia?'solnube3':'lunanube3';
+  // Cubierto: si es solo nube alta y fina se queda clara; oscura solo si hay techo bajo
+  return r.bajas>=75?'nubeoscura':r.bajas>=35?'nubegris':'nube';
 }
-// Aclara u oscurece un color #rrggbb en d puntos, para los degradados de las nubes
-function mezcla(hex,d){
-  const n=parseInt(hex.slice(1),16);
-  const c=[(n>>16)&255,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)));
-  return 'rgb('+c[0]+','+c[1]+','+c[2]+')';
+// En el cerro va lo que le pega al cerro: lo que cae, y si no cae nada, el viento
+function iconoCerro(r){
+  return iconoCaida(r)||(r.racha<20?'brisa':r.racha<40?'viento':r.racha<60?'manga':'mangafuerte');
 }
-function gotas(c,x,y,r,nieve){
-  c.save(); c.translate(x,y);
-  c.strokeStyle=nieve?'#8fb6d8':'#2f6fe0'; c.lineWidth=Math.max(1.2,r*.16); c.lineCap='round';
-  for(let i=-1;i<=1;i++){
-    const gx=i*r*.6;
-    if(nieve){
-      for(let k=0;k<3;k++){ const a=k*Math.PI/3;
-        c.beginPath(); c.moveTo(gx-Math.cos(a)*r*.26,-Math.sin(a)*r*.26);
-        c.lineTo(gx+Math.cos(a)*r*.26,Math.sin(a)*r*.26); c.stroke(); }
-    }else{
-      c.beginPath(); c.moveTo(gx+r*.15,-r*.25); c.lineTo(gx-r*.12,r*.35); c.stroke();
+// Bloques de seis horas de reloj: 00-06, 06-12, 12-18 y 18-24
+let BLOQ=[];
+function armaBloques(){
+  BLOQ=[];
+  let i=0;
+  while(i<D.n){
+    const q=Math.floor(hv(i).getHours()/6), d=hv(i).getDate(); let j=i;
+    while(j<D.n&&Math.floor(hv(j).getHours()/6)===q&&hv(j).getDate()===d)j++;
+    if(j-i>=4){
+      const r=resumen(i,j), m=Math.floor((i+j)/2);
+      BLOQ.push({x:(X(i)+X(j-1))/2, r:r, cielo:iconoCielo(r,esDeDia(hv(m))), cerro:iconoCerro(r)});
     }
+    i=j;
   }
-  c.restore();
 }
-function rayo(c,x,y,r){
-  c.save(); c.translate(x,y); c.fillStyle='#f0a500';
-  c.beginPath(); c.moveTo(r*.18,-r*.45); c.lineTo(-r*.3,r*.1);
-  c.lineTo(0,r*.1); c.lineTo(-r*.16,r*.6); c.lineTo(r*.34,0); c.lineTo(r*.04,0);
-  c.closePath(); c.fill(); c.restore();
+// El movimiento sale del pronostico: mas racha, mas vaiven; con tormenta, sacudida
+function mueve(nom,r,t,x){
+  const v=Math.min(1,r.racha/70), f=x*0.013;
+  if(nom==='sol') return {dx:0,dy:0,g:t/9000};
+  if(nom==='manga'||nom==='mangafuerte'||nom==='viento'||nom==='brisa')
+    return {dx:Math.sin(t/(620-380*v)+f)*(1+3*v), dy:0, g:Math.sin(t/(300-170*v)+f)*(0.02+0.07*v)};
+  if(nom.indexOf('tormenta')===0)
+    return {dx:Math.sin(t/45+f)*(Math.sin(t/900+f)>.8?1.4:0), dy:Math.sin(t/700+f), g:0};
+  return {dx:Math.sin(t/1500+f)*(1+3*v), dy:Math.sin(t/1100+f)*1.4, g:0};
 }
-// El icono del codigo WMO. r es el radio del sol.
-function icono(c,x,y,r,cod,dia){
-  const astro=(ax,ay,ar)=>dia?sol(c,ax,ay,ar):luna(c,ax,ay,ar,'#7e90a6');
-  if(cod===0){ astro(x,y,r); return; }
-  if(cod===1||cod===2){ astro(x-r*.55,y-r*.45,r*.78); nube(c,x+r*.4,y+r*.3,r*.78); return; }
-  if(cod===3){ nube(c,x,y,r*1.05,'#aab8c6'); return; }
-  if(cod===45||cod===48){
-    nube(c,x,y-r*.2,r*.9,'#c3cdd7');
-    c.save(); c.strokeStyle='#9fb0c0'; c.lineWidth=Math.max(1.1,r*.13); c.lineCap='round';
-    for(let i=0;i<3;i++){ c.beginPath(); c.moveTo(x-r*.8,y+r*.6+i*r*.3);
-      c.lineTo(x+r*.8,y+r*.6+i*r*.3); c.stroke(); }
-    c.restore(); return;
+function iconosVivos(c,t){
+  const lado=Math.min(48,PH*6*0.74), yc=yTemp+F.ico/2+1, ys=yAlt(ALT/1000), alto=yPrec+F.prec-ys;
+  c.textAlign='center'; c.textBaseline='middle';
+  for(const b of BLOQ){
+    if(b.x<vis0-40||b.x>vis1+40)continue;
+    let m=mueve(b.cielo,b.r,t,b.x);
+    pinta(c,b.cielo,b.x+m.dx,yc+m.dy,lado,m.g);
+    m=mueve(b.cerro,b.r,t,b.x);
+    const y=ys+(alto-12)/2;
+    pinta(c,b.cerro,b.x+m.dx,y+m.dy,Math.min(lado,alto-10),m.g);
+    const extra=b.r.tmin<=0?'copo':b.r.tmin<=3?'frio':b.r.tmax>=30?'calor':null;
+    if(extra)pinta(c,extra,b.x+lado*.56,y,17);
+    c.font='600 10px system-ui,sans-serif';
+    const tx=iconoCaida(b.r)?(b.r.nieve>=0.05&&b.r.p<0.1?'nieve':b.r.mm.toFixed(1)+' mm')
+                            :Math.round(b.r.racha)+' km/h';
+    c.strokeStyle='rgba(60,32,24,.75)'; c.lineWidth=2.6; c.lineJoin='round';
+    c.strokeText(tx,b.x,yPrec+F.prec-8);
+    c.fillStyle='#fff'; c.fillText(tx,b.x,yPrec+F.prec-8);
   }
-  const nieve=(cod>=71&&cod<=77)||cod===85||cod===86;
-  const tormenta=cod>=95;
-  const chubasco=(cod>=80&&cod<=86);
-  if(chubasco) astro(x-r*.62,y-r*.55,r*.7);
-  const dx=chubasco?r*.35:0, dy=chubasco?r*.2:0;
-  nube(c,x+dx,y+dy,r*.9,'#9fb0c0');
-  if(tormenta) rayo(c,x,y+r*1.05,r*.95);
-  else gotas(c,x+dx,y+dy+r*1.05,r*.85,nieve);
 }
 
 /* ---------- el meteograma ---------- */
@@ -308,7 +325,7 @@ const gra=$('grafico'), gc=gra.getContext('2d'), scr=$('scroll');
 const eje=$('eje'), ec=eje.getContext('2d');
 let PH=10, GW=0, GH=0, DPR=1;
 const ML=54, MR=46;
-const F={cab:26, ico:34, temp:188, ejeA:20, prec:132, hueco:14, vien:104, ejeB:22};
+const F={cab:26, ico:52, temp:216, ejeA:20, prec:200, hueco:14, vien:112, ejeB:22};
 let yTemp, yPrec, yVien;
 let quieto=null;          // el dibujo fijo, hecho una sola vez
 let esc={};
@@ -328,7 +345,7 @@ function mideGrafico(){
   eje.width=Math.round(ML*DPR); eje.height=Math.round(GH*DPR);
   eje.style.width=ML+'px'; eje.style.height=GH+'px';
   ec.setTransform(DPR,0,0,DPR,0,0);
-  calculaEscalas();
+  calculaEscalas(); armaBloques();
   quieto=null;
 }
 
@@ -375,7 +392,7 @@ function calculaEscalas(){
   const P=(D.h.precipitation||[]).filter(v=>v!=null).concat([0]);
   const pmax=Math.max(1,Math.ceil(Math.max.apply(null,P)*1.25));
   const V=(D.h.wind_gusts_10m||D.h.wind_speed_10m||[]).filter(v=>v!=null).concat([0]);
-  const vmax=Math.max(20,Math.ceil(Math.max.apply(null,V)/10)*10);
+  const vmax=Math.max(20,Math.ceil(Math.max.apply(null,V)/20)*20);
   esc={tmin:tmin, tmax:tmax, pmax:pmax, vmax:vmax,
        yT:v=>yTemp+F.temp-(v-tmin)/(tmax-tmin)*(F.temp-F.ico),
        yP:v=>yPrec+F.prec-Math.min(1,v/pmax)*F.prec,
@@ -456,19 +473,35 @@ function colorTemp(v){
 }
 function panelTemp(c){
   const n=D.n, T=D.h.temperature_2m;
-  // Las bandas de fondo, con escala absoluta: el verde oscuro es frio y el naranja
-  // calor, siempre los mismos grados. Antes el color se estiraba entre la minima y la
-  // maxima de la semana, asi que el mismo verde queria decir 13 grados un dia y 24 otro.
+  // La escala de color es absoluta (el mismo color, siempre los mismos grados) y rellena
+  // solo por debajo de la curva: arriba queda a la vista si es de dia o de noche.
+  const piso=yTemp+F.temp, val=[];
+  for(let i=0;i<n;i++) if(T[i]!=null)val.push([X(i),esc.yT(T[i])]);
+  c.save();
+  c.beginPath(); c.moveTo(ML,piso);
+  if(val.length){ c.lineTo(ML,val[0][1]); val.forEach(q=>c.lineTo(q[0],q[1]));
+    c.lineTo(GW-MR,val[val.length-1][1]); }
+  c.lineTo(GW-MR,piso); c.closePath();
+  c.save(); c.shadowColor='rgba(30,50,40,.45)'; c.shadowBlur=12*DPR; c.shadowOffsetY=-3*DPR;
+  c.fillStyle='#97c972'; c.fill(); c.restore();
+  c.clip();
   for(let v=esc.tmin;v<esc.tmax;v+=2.5){
-    const y1=esc.yT(v+2.5), y2=esc.yT(v), m=v+1.25;
-    const col=colorTemp(m);
-    // Arriba de los 22 las bandas se van aclarando para que se siga viendo cual es
-    // franja de dia y cual de noche; abajo tapan parejo, como en los de toda la vida.
-    c.globalAlpha=m<=22?0.92:Math.max(0.3,0.92-(m-22)*0.1);
-    c.fillStyle=col;
-    c.fillRect(ML,y1,GW-ML-MR,y2-y1);
+    c.fillStyle=colorTemp(v+1.25);
+    c.fillRect(ML,esc.yT(v+2.5),GW-ML-MR,esc.yT(v)-esc.yT(v+2.5)+.5);
   }
-  c.globalAlpha=1;
+  // Relieve: la luz entra por la izquierda, asi que la subida se aclara y la bajada se
+  // oscurece, y todo se apaga hacia el pie.
+  // La pendiente se mide en el borde entre horas, para que un tramo empalme con el otro.
+  const pend=k=>{ const a=T[Math.max(0,k-3)], b=T[Math.min(n-1,k+2)];
+    return a==null||b==null?0:Math.max(-1,Math.min(1,(b-a)/8)); };
+  const luz=u=>u>0?'rgba(255,255,225,'+(u*.45).toFixed(3)+')':'rgba(20,60,30,'+(-u*.30).toFixed(3)+')';
+  const lado=c.createLinearGradient(ML,0,ML+n*PH,0);
+  for(let k=0;k<=n;k++) lado.addColorStop(k/n,luz(pend(k)));
+  c.fillStyle=lado; c.fillRect(ML,yTemp,GW-ML-MR,F.temp);
+  const pie=c.createLinearGradient(0,esc.yT(esc.tmax),0,piso);
+  pie.addColorStop(0,'rgba(8,70,30,0)'); pie.addColorStop(1,'rgba(8,70,30,.26)');
+  c.fillStyle=pie; c.fillRect(ML,yTemp,GW-ML-MR,F.temp);
+  c.restore();
   c.strokeStyle='rgba(120,135,150,.45)'; c.lineWidth=1;
   for(let v=Math.ceil(esc.tmin/5)*5;v<=esc.tmax;v+=5){
     const y=Math.round(esc.yT(v))+.5;
@@ -484,7 +517,9 @@ function panelTemp(c){
     const x=X(i), y=esc.yT(v);
     if(abierto)c.lineTo(x,y); else {c.moveTo(x,y); abierto=true;}
   }
-  c.strokeStyle='#e23a1e'; c.lineWidth=2.6; c.lineJoin='round'; c.lineCap='round'; c.stroke();
+  c.save(); c.shadowColor='rgba(70,20,10,.5)'; c.shadowBlur=5*DPR; c.shadowOffsetY=2*DPR;
+  c.strokeStyle='#e23a1e'; c.lineWidth=3; c.lineJoin='round'; c.lineCap='round'; c.stroke();
+  c.restore();
 
   c.font='600 15px system-ui,sans-serif'; c.textBaseline='middle';
   let i=0;
@@ -499,19 +534,13 @@ function panelTemp(c){
     if(lo<999){  c.fillStyle='#2f52c8'; c.fillText(Math.round(lo), X(xl), esc.yT(lo)-14); }
     i=j;
   }
-  // Pocos iconos y grandes: uno cada seis horas se lee de un vistazo, mientras que uno
-  // cada tres obligaba a dibujarlos del tamano de una moneda y no se distinguian.
-  const paso=PH>=22?3:6, r=Math.min(12,PH*paso*0.20);
-  for(let k=Math.floor(paso/2);k<n;k+=paso){
-    const cod=D.h.weather_code?Math.round(D.h.weather_code[k]):0;
-    icono(c, X(k), yTemp+F.ico/2+4, r, cod, esDeDia(hv(k)));
-  }
 }
 // Antes esto se pintaba chiquito y se agrandaba con suavizado, y quedaba una mancha
 // borrosa. Ahora se calcula pixel por pixel: primero el valor, interpolado suave entre
 // una hora y la siguiente y entre una altura y la otra, y recien al final se corta en
 // los cinco escalones. Cortar al final y no antes es lo que da el borde limpio y curvo
 // de los meteogramas de siempre, en vez de una cuadricula o una nube de humo.
+let masc=null;             // la forma de las nubes, para recortar lo que se mueve adentro
 function campoNubes(c){
   const n=D.n, anchoCSS=PH*n, altoCSS=F.prec;
   const W=Math.max(1,Math.round(anchoCSS*DPR)), H=Math.max(1,Math.round(altoCSS*DPR));
@@ -542,6 +571,7 @@ function campoNubes(c){
       if(pf[y*3+L]<0)pf[y*3+L]=0;
     }
   }
+  const VV=new Float32Array(W*H);
   for(let x=0;x<W;x++){
     const fx=(x+0.5)/W*n-0.5;
     const i0=Math.max(0,Math.min(n-1,Math.floor(fx))), i1=Math.min(n-1,i0+1);
@@ -552,19 +582,60 @@ function campoNubes(c){
       let v=cap[0]*pf[k];
       const vm=cap[1]*pf[k+1], va=cap[2]*pf[k+2];
       if(vm>v)v=vm; if(va>v)v=va;
+      VV[y*W+x]=v;
+    }
+  }
+  // Los escalones de gris, con luz desde arriba: el borde superior de cada nube se
+  // aclara y la panza se oscurece. El tono se corre poco para que calce con la leyenda.
+  const e=Math.max(1,Math.round(2*DPR));
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const v=VV[y*W+x];
       if(v<10)continue;                        // menos del 10%: cielo limpio, no se pinta
+      const luz=(VV[Math.min(H-1,y+e)*W+x]-VV[Math.max(0,y-e)*W+x])*1.5;
       let g,al;
       if(v<25){g=232;al=135;} else if(v<50){g=204;al=175;}
       else if(v<75){g=163;al=205;} else if(v<90){g=115;al=225;} else {g=68;al=240;}
+      g=Math.max(40,Math.min(255,g+Math.max(-20,Math.min(20,luz))));
       const q2=(y*W+x)*4;
       da[q2]=g; da[q2+1]=g; da[q2+2]=g; da[q2+3]=al;
     }
   }
-  oc.putImageData(im,0,0);
+  oc.putImageData(im,0,0); masc=off;
   c.save();
   c.beginPath(); c.rect(ML,yPrec,GW-ML-MR,F.prec); c.clip();
   c.imageSmoothingEnabled=false;
+  c.shadowColor='rgba(40,55,80,.38)'; c.shadowBlur=7*DPR; c.shadowOffsetY=5*DPR;
   c.drawImage(off, 0,0,W,H, ML, yPrec, anchoCSS, altoCSS);   // un pixel por pixel
+  c.restore();
+}
+// El cerro. Las cumbres mas altas del perfil tocan los 2294 m del eje; el resto de la
+// silueta es dibujo. La luz entra por la izquierda y de noche se oscurece.
+function perfil(x,s){ return (Math.sin(x*.034+s)+.6*Math.sin(x*.079+s*2.3)+.3*Math.sin(x*.19+s*3.1))/1.9; }
+function cerro(c){
+  const y0=yAlt(ALT/1000), y1=yPrec+F.prec, x0=ML, x1=GW-MR;
+  c.save(); c.beginPath(); c.rect(x0,yPrec,x1-x0,F.prec); c.clip();
+  for(const f of [{s:1.7,b:0,a:22,c:['#dcb8a9','#b98b7c']},{s:4.2,b:7,a:24,c:['#bd8a78','#7d4f43']}]){
+    const alt=x=>y0+f.b+f.a*(1-perfil(x,f.s))/2;
+    const g=c.createLinearGradient(0,y0,0,y1); g.addColorStop(0,f.c[0]); g.addColorStop(1,f.c[1]);
+    c.beginPath(); c.moveTo(x0,y1); for(let x=x0;x<=x1;x+=2)c.lineTo(x,alt(x)); c.lineTo(x1,y1); c.closePath();
+    c.save(); c.shadowColor='rgba(60,30,20,.4)'; c.shadowBlur=6*DPR; c.fillStyle=g; c.fill(); c.restore();
+    for(let x=x0;x<x1;x+=2){
+      const p=Math.max(-1,Math.min(1,(alt(x-3)-alt(x+3))/3.2));
+      const y=alt(x), k=c.createLinearGradient(0,y,0,y+34);
+      const col=p>0?'255,238,214,':'48,22,16,';
+      k.addColorStop(0,'rgba('+col+(Math.abs(p)*.5).toFixed(3)+')'); k.addColorStop(1,'rgba('+col+'0)');
+      c.fillStyle=k; c.fillRect(x,y,2,34);
+    }
+  }
+  // La noche oscurece el cerro y no el cielo: se recorta con las dos siluetas juntas
+  c.beginPath(); c.moveTo(x0,y1);
+  for(let x=x0;x<=x1;x+=2) c.lineTo(x,y0+Math.min(11*(1-perfil(x,1.7)),7+12*(1-perfil(x,4.2))));
+  c.lineTo(x1,y1); c.closePath(); c.clip();
+  for(let i=0;i<D.n;i++) if(!esDeDia(hv(i))){
+    c.globalCompositeOperation='multiply'; c.fillStyle='rgba(70,80,130,.38)';
+    c.fillRect(ML+i*PH,y0,PH,y1-y0);
+  }
   c.restore();
 }
 function panelPrec(c){
@@ -578,16 +649,15 @@ function panelPrec(c){
   }
   c.restore();
   campoNubes(c);
-  // la franja del cerro, en su altura de verdad sobre el eje
-  const yCerro=yAlt(ALT/1000);
-  c.fillStyle='#cdaba2';
-  c.fillRect(ML,yCerro,GW-ML-MR,yPrec+F.prec-yCerro);
+  cerro(c);
   for(let i=0;i<D.n;i++){
     const v=D.h.precipitation?D.h.precipitation[i]:null;
     if(v==null||v<=0)continue;
-    const y=esc.yP(v);
-    c.fillStyle='rgba(47,111,224,.85)';
-    c.fillRect(X(i)-PH*0.42, y, Math.max(1.6,PH*0.84), yPrec+F.prec-y);
+    const y=esc.yP(v), w=Math.max(1.6,PH*0.84), x=X(i)-w/2;
+    const g=c.createLinearGradient(x,0,x+w,0);
+    g.addColorStop(0,'rgba(120,180,255,.92)'); g.addColorStop(.35,'rgba(52,122,235,.9)');
+    g.addColorStop(1,'rgba(20,66,165,.92)');
+    c.fillStyle=g; c.fillRect(x,y,w,yPrec+F.prec-y);
   }
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   c.strokeRect(ML+.5,yPrec+.5,GW-ML-MR-1,F.prec-1);
@@ -614,6 +684,15 @@ function panelViento(c){
     c.textAlign='right'; c.fillText(Math.round(v), ML-7, y);
     c.textAlign='left';  c.fillText(Math.round(v), GW-MR+7, y);
   }
+  const area=(S,col,al)=>{
+    if(!S)return;
+    const g=c.createLinearGradient(0,yVien,0,yVien+F.vien);
+    g.addColorStop(0,'rgba('+col+','+al+')'); g.addColorStop(1,'rgba('+col+','+al*.25+')');
+    c.beginPath(); c.moveTo(X(0),yVien+F.vien);
+    for(let i=0;i<n;i++) c.lineTo(X(i),esc.yV(S[i]||0));
+    c.lineTo(X(n-1),yVien+F.vien); c.closePath(); c.fillStyle=g; c.fill();
+  };
+  area(R,'90,107,125',.34); area(V,'25,150,212',.75);
   if(R){
     c.beginPath(); let ab=false;
     for(let i=0;i<n;i++){ const v=R[i]; if(v==null){ab=false;continue;}
@@ -646,36 +725,121 @@ function dibujaQuieto(){
 
 /* ---------- lo que se mueve encima del meteograma ---------- */
 
+let vis0=0, vis1=0;                      // tramo del grafico que se ve ahora mismo
+const colorViento=v=>v<20?'#5a7d9a':v<40?'#1f7fc4':v<60?'#e08a1e':'#d8381f';
+
 function flechas(c,t){
   const Dir=D.h.wind_direction_10m; if(!Dir)return;
   const paso=PH>=17?2:(PH>=10?3:6), y=yVien+13;
   for(let i=0;i<D.n;i+=paso){
-    const d=Dir[i]; if(d==null)continue;
-    const v=(D.h.wind_speed_10m&&D.h.wind_speed_10m[i])||0;
+    const d=Dir[i]; if(d==null||X(i)<vis0-20||X(i)>vis1+20)continue;
+    const v=(D.h.wind_speed_10m&&D.h.wind_speed_10m[i])||0, w=Math.min(1,v/50);
     // la direccion es de donde VIENE; la flecha apunta a donde va
-    const a=(d+180)*Math.PI/180 + Math.sin(t/700+i*0.6)*0.05*Math.min(1,v/25);
-    const L=Math.min(9,PH*0.7);
+    const a=(d+180)*Math.PI/180 + Math.sin(t/(700-450*w)+i*0.6)*(0.04+0.12*w);
+    const L=6+5*w;                       // mas viento, flecha mas larga y mas gruesa
     c.save(); c.translate(X(i),y); c.rotate(a);
-    c.strokeStyle='#5a6b7d'; c.lineWidth=1.4; c.lineCap='round';
-    c.beginPath(); c.moveTo(0,L); c.lineTo(0,-L); c.stroke();
-    c.beginPath(); c.moveTo(-3.4,-L+4.2); c.lineTo(0,-L); c.lineTo(3.4,-L+4.2); c.stroke();
+    c.strokeStyle=colorViento(v); c.lineWidth=1.4+1.2*w; c.lineCap='round'; c.lineJoin='round';
+    c.beginPath(); c.moveTo(0,L); c.lineTo(0,-L); c.moveTo(-3.6,-L+4.4); c.lineTo(0,-L);
+    c.lineTo(3.6,-L+4.4); c.stroke();
     c.restore();
   }
 }
-function lluviaViva(c,t){
-  if(!D.h.precipitation)return;
-  c.save();
-  c.beginPath(); c.rect(ML,yPrec,GW-ML-MR,F.prec); c.clip();
-  c.strokeStyle='rgba(255,255,255,.55)'; c.lineWidth=1; c.lineCap='round';
+// Motas que corren por la curva del viento: cada tramo va a la velocidad que marca
+function motasViento(c,t){
+  const V=D.h.wind_speed_10m; if(!V)return;
+  c.save(); c.lineCap='round'; c.strokeStyle='#fff'; c.lineWidth=1.6;
+  for(let i=0;i<D.n-1;i++){
+    const a=V[i], b=V[i+1]; if(a==null||b==null||X(i)<vis0-20||X(i)>vis1+20)continue;
+    const q=(FASE.viento[i]+i*0.37)%1, x=X(i)+q*PH, y=esc.yV(a+(b-a)*q);
+    c.globalAlpha=Math.sin(q*Math.PI)*0.9;
+    const l=1+Math.min(5,a/9);
+    c.beginPath(); c.moveTo(x-l,esc.yV(a+(b-a)*Math.max(0,q-l/PH))); c.lineTo(x,y); c.stroke();
+  }
+  c.restore();
+}
+// Las fases se van sumando cuadro a cuadro; asi, al llegar datos nuevos, nada salta
+const FASE={viento:[],nube:0,ult:0};
+function avanza(t){
+  const dt=Math.min(100,t-FASE.ult)/1000; FASE.ult=t;
+  const V=D.h.wind_speed_10m||[];
+  for(let i=0;i<D.n;i++) FASE.viento[i]=((FASE.viento[i]||0)+dt*(V[i]||0)*0.035)%1;
+  FASE.nube+=dt*(4+(V[iAhora]||0)*0.5);
+}
+// Una textura de vellones que se corre POR DENTRO de las nubes, recortada con su forma:
+// la nube queda donde dice el pronostico y lo que se mueve es su relleno.
+let vellon=null; const tmp=document.createElement('canvas');
+function hazVellon(){
+  vellon=document.createElement('canvas'); vellon.width=512; vellon.height=256;
+  const c=vellon.getContext('2d');
+  for(let k=0;k<110;k++){
+    const x=Math.random()*512, y=Math.random()*256, r=9+Math.random()*26, luz=Math.random()<.6;
+    for(const dx of [-512,0,512]){
+      const g=c.createRadialGradient(x+dx,y,0,x+dx,y,r);
+      const col=luz?'255,255,255':'70,84,104';
+      g.addColorStop(0,'rgba('+col+','+(luz?.5:.28)+')'); g.addColorStop(1,'rgba('+col+',0)');
+      c.fillStyle=g; c.fillRect(x+dx-r,y-r,2*r,2*r);
+    }
+  }
+}
+function nubesVivas(c){
+  if(!masc)return;
+  if(!vellon)hazVellon();
+  const x0=Math.max(ML,vis0), x1=Math.min(GW-MR,vis1); if(x1<=x0)return;
+  const w=Math.ceil((x1-x0)*DPR), h=masc.height;
+  if(tmp.width!==w||tmp.height!==h){ tmp.width=w; tmp.height=h; }
+  const k=tmp.getContext('2d');
+  k.globalCompositeOperation='copy'; k.fillStyle='rgba(0,0,0,0)'; k.fillRect(0,0,w,h);
+  k.globalCompositeOperation='source-over';
+  const L=512*DPR*.6; let o=((FASE.nube-x0)*DPR)%L; if(o>0)o-=L;
+  for(;o<w;o+=L) k.drawImage(vellon,o,0,L+1,h);
+  k.globalCompositeOperation='destination-in';
+  k.drawImage(masc,(x0-ML)*DPR,0,w,h,0,0,w,h);
+  c.save(); c.globalAlpha=.6; c.drawImage(tmp,x0,yPrec,w/DPR,h/DPR); c.restore();
+}
+// Lo que cae, desde la base de la nube hasta el cerro. Cuantas gotas, que largas y que
+// rapido depende de los mm de esa hora; la inclinacion, del viento.
+function caida(c,t){
+  const P=D.h.precipitation||[], N=D.h.snowfall||[], h=D.h, suelo=yAlt(ALT/1000);
+  const de=(k,i)=>(h[k]&&h[k][i])||0;
+  c.save(); c.beginPath(); c.rect(ML,yPrec,GW-ML-MR,F.prec); c.clip(); c.lineCap='round';
   for(let i=0;i<D.n;i++){
-    const v=D.h.precipitation[i]; if(v==null||v<=0.02)continue;
-    const y0=esc.yP(v), alto=yPrec+F.prec-y0;
-    if(alto<4)continue;
-    const n=Math.min(7,1+Math.round(v*3));
-    for(let k=0;k<n;k++){
-      const x=X(i)-PH*0.3+((k*7.3)%Math.max(1,PH*0.6));
-      const y=y0+((t*0.05+k*31+i*17)%alto);
-      c.beginPath(); c.moveTo(x,y); c.lineTo(x-1.2,y+5); c.stroke();
+    const p=P[i]||0, s=N[i]||0;
+    if(X(i)<vis0-30||X(i)>vis1+30)continue;
+    if(p>=0.05||s>=0.05){
+      const base=yAlt(de('cloud_cover_low',i)>=20?3.3:de('cloud_cover_mid',i)>=20?5:9);
+      const alto=suelo+5-base, v=de('wind_speed_10m',i);
+      const sesgo=-Math.sin(de('wind_direction_10m',i)*Math.PI/180)*Math.min(.55,v/70);
+      if(s>=0.05){
+        const n=Math.min(9,2+Math.round(s*4));
+        c.fillStyle='#fff'; c.strokeStyle='#6f9cc8'; c.lineWidth=.8;
+        for(let k=0;k<n;k++){
+          const f=(t*0.018+k*61+i*37)%alto;
+          const x=X(i)+(((k*.618+i*.31)%1)-.5)*PH*1.3+Math.sin(t/600+k*2+i)*2.5+sesgo*f;
+          c.beginPath(); c.arc(x,base+f,1.5+(k%3)*.5,0,7); c.fill(); c.stroke();
+        }
+      }
+      if(p-s*0.7>=0.05){
+        const n=Math.min(11,1+Math.round(3*Math.sqrt(p))), l=4+Math.min(9,p*1.3);
+        c.strokeStyle='#1f74dc'; c.lineWidth=1+Math.min(1,p/8);
+        const vel=0.10+Math.min(.16,p*.02);
+        c.globalAlpha=.8; c.beginPath();
+        for(let k=0;k<n;k++){
+          const f=(t*vel+k*47+i*29)%alto, x=X(i)+(((k*.618+i*.31)%1)-.5)*PH*1.2+sesgo*f;
+          c.moveTo(x,base+f); c.lineTo(x+sesgo*l,base+f+l);
+        }
+        c.stroke(); c.globalAlpha=1;
+      }
+    }
+    // Tormenta: un rayo corto cada tantos segundos, distinto en cada hora
+    if(de('weather_code',i)>=95){
+      const ciclo=4200+(i*733)%2600, q=(t+i*1931)%ciclo;
+      if(q<260){
+        const y0=yAlt(4), sem=Math.floor((t+i*1931)/ciclo);
+        c.save(); c.globalAlpha=1-q/260; c.strokeStyle='#ffb300'; c.lineWidth=2.2; c.lineJoin='round';
+        c.shadowColor='#ffd54a'; c.shadowBlur=9; c.beginPath(); c.moveTo(X(i),y0);
+        for(let k=1;k<=5;k++) c.lineTo(X(i)+Math.sin(sem*12.9+k*7.7)*7, y0+(suelo+4-y0)*k/5);
+        c.stroke(); c.restore();
+      }
     }
   }
   c.restore();
@@ -718,9 +882,13 @@ function cursor(c){
 function pintaGrafico(t){
   if(!D||!quieto)return;
   gc.setTransform(1,0,0,1,0,0);
-  gc.drawImage(quieto,0,0);
+  // Solo se repinta el tramo que se ve, con margen para cuando se arrastra
+  vis0=Math.max(0,scr.scrollLeft-200); vis1=Math.min(GW,scr.scrollLeft+scr.clientWidth+200);
+  const sx=Math.floor(vis0*DPR), sw=Math.min(quieto.width-sx,Math.ceil((vis1-vis0)*DPR)+1);
+  gc.drawImage(quieto,sx,0,sw,quieto.height,sx,0,sw,quieto.height);
   gc.setTransform(DPR,0,0,DPR,0,0);
-  brillo(gc,t); lluviaViva(gc,t); flechas(gc,t); lineaAhora(gc,t); cursor(gc);
+  avanza(t); nubesVivas(gc); caida(gc,t); brillo(gc,t); motasViento(gc,t); flechas(gc,t);
+  lineaAhora(gc,t); iconosVivos(gc,t); cursor(gc);
 }
 
 /* ---------- la lectura de abajo ---------- */
@@ -742,6 +910,8 @@ function pintaLectura(i){
     rumbo(h.wind_direction_10m?h.wind_direction_10m[i]:null)+
     ' (racha '+Math.round((h.wind_gusts_10m&&h.wind_gusts_10m[i])||0)+')'+
     ' · lluvia '+(((h.precipitation&&h.precipitation[i])||0).toFixed(1))+' mm'+
+    (fuerza((h.precipitation&&h.precipitation[i])||0)?' ('+FUERZA[fuerza(h.precipitation[i])]+')':'')+
+    ((h.snowfall&&h.snowfall[i]>=0.05)?' · nieve '+h.snowfall[i].toFixed(1)+' cm':'')+
     (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'');
 }
 
@@ -997,10 +1167,13 @@ addEventListener('resize',function(){
   if(Math.abs(innerWidth-ultAncho)<2)return;
   ultAncho=innerWidth; mideGrafico();
 });
+let ultCuadro=0;
 function bucle(t){
+  requestAnimationFrame(bucle);
+  if(t-ultCuadro<30)return;              // unos 30 cuadros por segundo: el celular lo agradece
+  ultCuadro=t;
   if(D&&!quieto)dibujaQuieto();
   pintaGrafico(t);
-  requestAnimationFrame(bucle);
 }
 
 (async function(){

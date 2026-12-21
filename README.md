@@ -3,7 +3,8 @@
 Meteograma de cinco días para el cerro La Silla (29,25° S · 70,74° O · 2294 m),
 al estilo de los meteogramas de toda la vida.
 
-Una sola página, sin dependencias y sin nada que compilar: `index.html` y nada más.
+Una sola página, sin dependencias y sin nada que compilar: `index.html` y la lámina
+de iconos, `iconos.webp`.
 
 ## Qué muestra
 
@@ -34,6 +35,23 @@ pisarse: cada tres horas en pantalla angosta, cada una si sobra ancho. El númer
 va en el borde de la hora, no en el centro de su columna, para que el «00» quede
 justo sobre la raya que parte los días.
 
+### Los iconos
+
+Uno cada seis horas de reloj, y manda **la hora más intensa** del bloque, no el
+promedio. Arriba va el cielo; sobre el cerro, lo que cae y, si no cae nada, el viento.
+
+| Qué | Cortes |
+|---|---|
+| Lluvia (mm/h) | débil desde 0,1 · moderada desde 2,5 · fuerte desde 7,6 |
+| Nieve (cm/h) | débil desde 0,05 · fuerte desde 1 · aguanieve si además llueve |
+| Tormenta | cuando el código del tiempo es 95 o más |
+| Racha (km/h) | brisa · viento desde 20 · manga desde 40 · manga estirada desde 60 |
+| Cielo (% de nubes) | 15 · 45 · 80; cubierto se oscurece solo si hay nube baja o media |
+| Temperatura | copo a 0° o menos · termómetro azul hasta 3° · rojo desde 30° |
+
+La cantidad de gotas o copos, su velocidad y su inclinación también salen de los mm y
+del viento de cada hora. La silueta del cerro es un dibujo.
+
 ### Las nubes
 
 Open-Meteo da tres pisos y nada más: baja, media y alta. Pintar cada piso de un
@@ -52,9 +70,9 @@ en los cinco escalones de siempre (10-25 %, 25-50 %, 50-75 %, 75-90 %, 90-100 %)
 Cortar al final y no antes es lo que da el borde limpio y curvo en vez de una
 cuadrícula.
 
-Sobre el meteograma se mueven un reflejo en la curva, unas gotas dentro de las
-barras y un temblor en las flechas. Eso **es adorno**: las curvas, las barras y
-las flechas están donde dicen los datos y no se mueven de ahí.
+Sobre el meteograma se mueven los iconos, lo que cae, el relleno de las nubes, las
+flechas y unas motas que corren por la curva del viento. Las curvas, las barras y la
+forma de las nubes están donde dicen los datos y no se mueven de ahí.
 
 **Más abajo, lo medido y lo visto.** A la izquierda, lo que marca ahora mismo la
 estación de ESO en el cerro: temperatura, humedad, punto de rocío, presión,
