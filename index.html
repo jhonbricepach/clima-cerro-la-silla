@@ -115,7 +115,7 @@
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas son las horas de luz y las azul oscuro con estrellas, la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
-  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. La franja de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
+  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. Si la luna se ve de día, va una más chica junto al sol. La franja de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
   barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
 </footer>
@@ -514,7 +514,36 @@ function altoIcono(x,lado){
   let y=1e9; for(const q of curva)if(Math.abs(q[0]-x)<lado*.55&&q[1]<y)y=q[1];
   return Math.max(yTemp+lado/2+2,(y>9e8?yTemp+F.temp/2:y)-lado/2-8);
 }
+// La luna tambien se ve de dia: donde coinciden luz y luna va una mas chica al lado del sol,
+// en el hueco mas cercano que no tape otro icono ni la curva.
+let LUNDIA=[];
+function armaLunasDia(){
+  LUNDIA=[]; const xt=ms=>X((ms-D.utc[0])/3600000), R=15, lado=Math.min(48,PH*6*0.74);
+  const S=BLOQ.map(b=>({x:b.x,y:altoIcono(b.x,lado),dia:!b.noche}));
+  for(const d of DIX)for(const q of D.luna){
+    const a=Math.max(d[0],xt(q[0])), b=Math.min(d[1],xt(q[1])); if(b-a<PH*.7)continue;
+    // si el rato es mas angosto que el dibujo, se ensancha hacia el lado del dia
+    let x0=a+R+2, x1=b-R-2;
+    if(x0>x1){ if(b>=d[1]-1)x0=x1; else if(a<=d[0]+1)x1=x0; else x0=x1=(a+b)/2; }
+    let mejor=null;
+    for(let x=x0;x<=x1+.1;x+=3){
+      const i=Math.max(0,Math.min(D.n-1,Math.round((x-ML)/PH-.5)));
+      if(D.nub[i]>=75)continue;                 // con el cielo tapado no se ve
+      let piso=yTemp+F.temp; for(const p of curva)if(Math.abs(p[0]-x)<R+2&&p[1]<piso)piso=p[1];
+      for(let y=yTemp+R+4;y<=piso-R-5;y+=3){
+        let sol=1e9, pisa=false;
+        for(const s of S){ const h=Math.hypot(s.x-x,s.y-y);
+          if(h<lado/2+R-1)pisa=true; if(s.dia&&h<sol)sol=h; }
+        if(!pisa&&(!mejor||sol<mejor.q))mejor={x:x,y:y,q:sol,ms:D.utc[0]+((x-ML)/PH-.5)*3600000};
+      }
+    }
+    if(mejor)LUNDIA.push(mejor);
+  }
+}
 function iconosVivos(c,t){
+  for(const l of LUNDIA)if(l.x>vis0-40&&l.x<vis1+40){
+    const o=iconoNoche('luna',l.ms,true); if(o)pinta(c,o,l.x,l.y+Math.sin(t/1300+l.x)*1.2,36);
+  }
   const lado=Math.min(48,PH*6*0.74), ys=yAlt(ALT/1000), alto=yPrec+F.prec-ys;
   c.textAlign='center'; c.textBaseline='middle';
   for(const b of BLOQ){
@@ -617,6 +646,7 @@ function calculaEscalas(){
        yV:v=>yVien+F.vien-Math.min(1,v/vmax)*F.vien};
 }
 
+let DIX=[];                // y los de dia
 let NOX=[];                // los tramos de noche en pantalla: [x0, x1]
 const deNoche=x=>NOX.some(q=>x>=q[0]&&x<=q[1]);
 function recortaNoche(c){ c.beginPath(); NOX.forEach(q=>c.rect(q[0],0,q[1]-q[0],GH)); c.clip(); }
@@ -656,13 +686,13 @@ function bandas(c){
     g.addColorStop(0,'#0f1a3c'); g.addColorStop(1,'#263a72');
     c.fillStyle=g; c.fillRect(ML,q[0],der-ML,q[1]);
   }
-  NOX=[]; let fin=ML;
+  NOX=[]; DIX=[]; let fin=ML;
   const dia0=Object.keys(SOL).map(k=>{ const a=new Date(k); a.setMinutes(SOL[k].sale); return xt(a); });
   if(dia0.some(x=>x>ML&&x-ML<PH))franja(ML,ML+PH,'#e9ef7c');
   for(const k in SOL){
     const s=SOL[k], a=new Date(k), b=new Date(k); a.setMinutes(s.sale); b.setMinutes(s.pone);
     if(xt(b)<=xt(a))continue;
-    franja(xt(a),xt(b),'#e9ef7c');
+    franja(xt(a),xt(b),'#e9ef7c'); DIX.push([xt(a),xt(b)]);
     if(xt(a)>fin+PH)NOX.push([fin,xt(a)]);
     fin=xt(b);
   }
@@ -977,7 +1007,7 @@ function dibujaQuieto(){
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   c.strokeRect(ML+.5, yTemp+.5,   GW-ML-MR-1, F.temp-1);
   c.strokeRect(ML+.5, yVien+.5,   GW-ML-MR-1, F.vien-1);
-  armaEstrellas(); quieto=off;
+  armaEstrellas(); armaLunasDia(); quieto=off;
   dibujaEje();
 }
 

@@ -58,6 +58,9 @@ luna llena, la nueva y las nubes sueltas; la página las junta. La luz va como s
 el hemisferio sur: creciente a la izquierda, menguante a la derecha. Con techo bajo
 cerrado no se dibuja la luna, y si a esa hora está bajo el horizonte el icono va sin ella.
 
+Cuando la luna está arriba con luz de día va una segunda, más chica, al lado del sol
+(`armaLunasDia`), salvo con 75 % o más de nubes.
+
 La franja **luna**, arriba, va desde que sale hasta que se esconde, también de día
 (`lunaAlt`, serie corta del Astronomical Almanac). Nueve salidas y puestas de diciembre de
 2026 y enero de 2027 dieron lo mismo que el Observatorio Naval de EE.UU., con 1 minuto de
