@@ -99,6 +99,32 @@ imagen y se comprobó contra la línea de costa. Con eso cada cuadro se endereza
 recuadro del cerro. La imagen pesa unos 4 MB, así que no se baja hasta que esa
 parte de la página asoma en pantalla.
 
+### ¿Llegan nubes al cerro?
+
+Al lado de la foto va la probabilidad de que haya nubes sobre el cerro (15 km a la
+redonda) cada media hora, hasta tres horas después de la última foto, y por qué lado
+vienen.
+
+1. Se bajan tres fotos infrarrojas de GOES-19 separadas media hora.
+2. Es nube lo que está al menos 10 °C más frío que el suelo despejado de ese punto a
+   esa hora. Ese suelo está en `fondo.png` y cambia con la estación: hay que rehacerlo cada
+   cierto tiempo con `python tools/fondo.py` (necesita numpy y pillow).
+3. Se busca el corrimiento que mejor hace calzar una foto con la siguiente.
+4. Para cada hora se mira qué hay hoy en el lugar desde donde vendría esa nube, y se
+   mezcla con la nubosidad del pronóstico, que pesa más cuanto más lejos se mira.
+
+Comprobado con 375 momentos del 14 al 21 de diciembre de 2026. Error cuadrático medio
+de la parte de fotos (menos es mejor), contra suponer que todo sigue igual:
+
+| | 30 min | 1 h | 2 h | 3 h |
+|---|---|---|---|---|
+| Fotos | 0,09 | 0,12 | 0,16 | 0,20 |
+| «Sigue igual» | 0,13 | 0,17 | 0,23 | 0,29 |
+
+El rumbo difirió 4° (mediana) del viento a 250 hPa del modelo GFS. Es una sola semana
+de verano: en invierno habría que repetir la prueba. No anticipa nubes que se forman
+en el lugar y casi no ve las nubes bajas, que están a la temperatura del suelo.
+
 ## De dónde salen los datos
 
 De [Open-Meteo](https://open-meteo.com/), promediando tres modelos: ECMWF IFS
