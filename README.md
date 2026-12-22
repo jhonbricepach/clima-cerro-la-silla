@@ -46,8 +46,9 @@ el viento manda la hora más intensa del tramo, no el promedio. Arriba va el cie
 | Qué | Cortes |
 |---|---|
 | Lluvia (mm/h) | débil desde 0,1 · moderada desde 2,5 · fuerte desde 7,6 |
-| Nieve (cm/h) | débil desde 0,05 · fuerte desde 1 · aguanieve si además llueve |
-| Tormenta | cuando el código del tiempo es 95 o más |
+| Nieve | si es el 70 % o más de lo que cae; fuerte desde 1 cm/h · aguanieve entre 25 y 70 % |
+| Tormenta posible | código 95 o más en algún modelo, o precipitación con CAPE de 300 J/kg o más |
+| Granizo · lluvia helada | códigos 96 y 99 · códigos 56, 57, 66 y 67 |
 | Racha (km/h) | brisa · viento desde 20 · manga desde 40 · manga estirada desde 60 |
 | Cielo (% de nubes) | 10 · 50 · 75, los mismos cortes de los grises; cubierto se oscurece solo si hay nube baja o media |
 | Temperatura | copo a 0° o menos · termómetro azul hasta 3° · rojo desde 30° |
@@ -68,6 +69,21 @@ diferencia como máximo. Es con horizonte plano: los cerros pueden taparla unos 
 
 La cantidad de gotas o copos, su velocidad y su inclinación también salen de los mm y
 del viento de cada hora. La silueta del cerro es un dibujo.
+
+### Lluvia, nieve, chubascos y tormentas
+
+Se probó repitiendo dos temporales reales con lo que decían los modelos esos días.
+
+- **Nieve.** Del 16 al 19 de julio de 2026 los modelos decían casi solo lluvia. En 134 horas
+  con precipitación de ese invierno estuvieron 1,4 °C sobre el termómetro de ESO. Ahora la
+  parte de nieve sale de la temperatura del bulbo húmedo (Wang et al. 2019) restando 1 °C:
+  coincide en el 89 % de las horas con la que da esa fórmula usando lo que midió ESO; el dato
+  directo de los modelos, en el 67 %. ESO no mide si cae lluvia o nieve: es una deducción.
+- **Tormenta posible.** ECMWF no dio ningún código de tormenta en todo 2026. Se usa además la
+  energía del aire (CAPE). Con ese corte habría 18 días con aviso entre enero y diciembre de
+  2026. No hay registro de rayos con qué comprobarlo.
+- **Chubascos.** ECMWF no los separa: la proporción sale de GFS y CMA.
+- **Barras:** de abajo arriba, chubascos en turquesa, lluvia en azul y nieve en blanco.
 
 ### Las nubes
 

@@ -82,6 +82,11 @@
   <span><i style="--g:#969696"></i>50–75%</span>
   <span><i style="--g:#6e6e6e"></i>75–90%</span>
   <span><i style="--g:#4d4d4d"></i>90–100%</span>
+  <span class="et">cae</span>
+  <span><i style="--g:#2f6be0"></i>lluvia</span>
+  <span><i style="--g:#25cfc2"></i>chubascos</span>
+  <span><i style="--g:#f2f8ff"></i>nieve</span>
+  <span><b style="color:#e2401c">!</b> lluvia helada</span>
 </div>
 <div id="aviso" hidden></div>
 
@@ -118,6 +123,8 @@
   Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. Si la luna se ve de día, va una más chica junto al sol. La franja de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
   barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
+  Si cae lluvia o nieve se calcula con la temperatura y la humedad, corregidas con lo que
+  midió ESO en el invierno de 2026; la tormenta es «posible», no segura.
 </footer>
 
 <script>
@@ -129,7 +136,7 @@ const $=i=>document.getElementById(i);
 const LAT=-29.2543, LON=-70.7403, ALT=2294;
 const HV=['temperature_2m','precipitation','rain','showers','snowfall','precipitation_probability',
           'cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high',
-          'wind_speed_10m','wind_gusts_10m','wind_direction_10m','weather_code'];
+          'wind_speed_10m','wind_gusts_10m','wind_direction_10m','weather_code','relative_humidity_2m','cape'];
 // Nubes por altura: [nivel de presion, altura en km, piso]
 const NIV=[[850,1.5,'low'],[700,3.0,'low'],[600,4.2,'mid'],[500,5.6,'mid'],[400,7.2,'mid'],
            [300,9.2,'high'],[250,10.4,'high'],[200,11.8,'high'],[150,13.6,'high']];
@@ -146,6 +153,21 @@ const PAST_H=13;                       // se dejan a la vista las ultimas horas 
 // Open-Meteo, cuando se le piden varios modelos, NO devuelve una lista de respuestas:
 // devuelve una sola, con el nombre del modelo pegado a cada variable
 // (temperature_2m_ecmwf_ifs025, temperature_2m_gfs_seamless, ...). Aqui se promedian.
+const HELADA=[56,57,66,67];             // codigos de llovizna y lluvia que se congelan al caer
+// Que parte cae como nieve, segun la temperatura del bulbo humedo (Stull 2011 y Wang et al.
+// 2019). Los modelos dicen "lluvia" de mas en este cerro: en 134 horas con precipitacion del
+// invierno de 2026 estuvieron 1,4 grados sobre el termometro de ESO. Restando 1 grado, la
+// separacion coincide con la que da lo medido en el 89% de las horas; sin esto, en el 67%.
+const FRIO=1;
+function parteNieve(T,H){
+  if(T==null)return 0;
+  T-=FRIO; H=Math.max(5,Math.min(99,H==null?90:H));
+  const w=T*Math.atan(.151977*Math.sqrt(H+8.313659))+Math.atan(T+H)-Math.atan(H-1.676331)
+         +.00391838*Math.pow(H,1.5)*Math.atan(.023101*H)-4.686035;
+  return 1/(1+6.99e-5*Math.exp(2*(w+3.97)));
+}
+// Tormenta posible: precipitacion con energia para que la nube crezca (CAPE, J/kg)
+const CAPETOR=300;
 function blend(j){
   const h=j.hourly, out={time:h.time};
   const varios=MODELS.some(m=>h['temperature_2m_'+m]);
@@ -157,7 +179,9 @@ function blend(j){
       // El codigo del tiempo no se promedia: no es un numero, es una etiqueta. Entre
       // "despejado" (0) y "tormenta" (95) el promedio daria "niebla" (48), que no es
       // ni lo uno ni lo otro. Se toma el del primer modelo que lo traiga.
-      if(v==='weather_code')return xs[0];
+      // Salvo que alguno avise de tormenta, granizo o lluvia helada: eso no se calla.
+      if(v==='weather_code'){ const g=xs.filter(x=>x>=95||HELADA.includes(x)); return g.length?Math.max.apply(null,g):xs[0]; }
+      if(v==='cape')return Math.max.apply(null,xs);
       // La direccion del viento tampoco: entre 350 y 10 grados el promedio recto da
       // 180, justo al reves. Se promedian las componentes del vector.
       if(v==='wind_direction_10m'){
@@ -190,6 +214,18 @@ function blend(j){
       if(mx>0)L.forEach(s=>s[i]*=(C[i]||0)/mx);
     }
   }
+  // Lo que cae, separado en nieve, chubascos y lluvia
+  const con=MODELS.slice(1).filter(m=>h['showers_'+m]);     // ECMWF no separa los chubascos
+  out.tormenta=[]; out.snowfall=[]; out.chubascos=[];
+  h.time.forEach(function(_,i){
+    const P=(out.precipitation||[])[i]||0, f=parteNieve((out.temperature_2m||[])[i],(out.relative_humidity_2m||[])[i]);
+    const n=HELADA.includes((out.weather_code||[])[i])?0:P*(f<.1?0:f>.9?1:f);
+    out.snowfall.push(n*.7);                                 // 1 mm de agua son 0,7 cm de nieve
+    let a=0,b=0; con.forEach(m=>{ a+=h['showers_'+m][i]||0; b+=h['precipitation_'+m][i]||0; });
+    if(!varios){ a=(h.showers||[])[i]||0; b=P; }
+    out.chubascos.push(b>0?(P-n)*Math.min(1,a/b):0);
+    out.tormenta.push((out.weather_code||[])[i]>=95||(P>=.1&&((out.cape||[])[i]||0)>=CAPETOR));
+  });
   return out;
 }
 
@@ -288,7 +324,26 @@ let hoja=null;
   };
   im.src='iconos.webp';
 })();
+// Iconos que no vienen en la lamina: con sol detras, con granizo o con aviso de helada
+const BASE={granizo:'tormenta1',helada:'lluvia1'}, ARMADO={};
+function adorno(c,nom){
+  if(nom==='granizo')for(const q of [[38,122],[62,132],[100,126],[118,112]]){
+    c.beginPath(); c.arc(q[0],q[1],7,0,7); c.fillStyle='#f4fbff'; c.fill();
+    c.strokeStyle='#4f86b8'; c.lineWidth=2.5; c.stroke(); }
+  if(nom==='helada'){ c.font='900 58px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    c.strokeStyle='#fff'; c.lineWidth=9; c.lineJoin='round'; c.strokeText('!',122,104);
+    c.fillStyle='#e2401c'; c.fillText('!',122,104); }
+}
+function armado(nom){
+  if(ARMADO[nom]||!hoja)return ARMADO[nom];
+  const o=document.createElement('canvas'); o.width=o.height=CEL; const c=o.getContext('2d');
+  const sol=nom.indexOf('sol+')===0, n=sol?nom.slice(4):nom, k=NOMI.indexOf(BASE[n]||n);
+  if(sol){ c.drawImage(hoja,0,0,CEL,CEL,0,0,92,92); c.setTransform(.84,0,0,.84,23,23); }
+  c.drawImage(hoja,(k%6)*CEL,Math.floor(k/6)*CEL,CEL,CEL,0,0,CEL,CEL); adorno(c,n);
+  return ARMADO[nom]=o;
+}
 function pinta(c,nom,x,y,lado,giro){
+  if(typeof nom==='string'&&(BASE[nom]||nom.indexOf('sol+')===0)){ nom=armado(nom); if(!nom)return; }
   if(nom&&nom.getContext){ c.drawImage(nom,x-lado/2,y-lado/2,lado,lado); return; }
   const k=NOMI.indexOf(nom); if(!hoja||k<0)return;
   c.save(); c.translate(x,y); if(giro)c.rotate(giro);
@@ -306,6 +361,7 @@ const DISCO={luna:[72,72,60.8],lunanube1:[54.6,69.2,51.9],lunanube3:[61,66.5,56.
   lluvia1:[59.1,59.6,49.5],lluvia2:[60.9,57.6,50.2],lluvia3:[61.3,56,50.8],tormenta1:[56.9,51.2,48.1],
   tormenta2:[56.6,49.8,46.7],aguanieve:[62.3,57.6,40.7],nieve1:[60.3,59.6,48],nieve2:[61.3,59.2,40.5],
   niebla:[62,48,42]};
+DISCO.granizo=DISCO.tormenta1; DISCO.helada=DISCO.lluvia1;
 let hojaL=null; const NOCHE={};
 (function(){ const im=new Image(); im.onload=function(){ hojaL=im; quieto=null; }; im.src='lunas.webp'; })();
 
@@ -384,7 +440,7 @@ function iconoNoche(nom,ms,arriba){
   if(NOCHE[id])return NOCHE[id];
   const a=document.createElement('canvas'), o=document.createElement('canvas');
   a.width=a.height=o.width=o.height=CEL;
-  const c=a.getContext('2d'), d=DISCO[nom], k=NOML.indexOf(nom);
+  const c=a.getContext('2d'), d=DISCO[nom], k=NOML.indexOf(BASE[nom]||nom);
   c.save();                                 // que no asome por debajo de la nube
   if(k>4){ c.beginPath(); c.rect(0,0,CEL,d[1]+d[2]*.55); c.clip(); }
   if(arriba)dibujaLuna(c,d[0],d[1],d[2],f);
@@ -397,6 +453,7 @@ function iconoNoche(nom,ms,arriba){
   if(nom==='niebla'){ const j=NOMI.indexOf(nom);
     c.drawImage(hoja,(j%6)*CEL,Math.floor(j/6)*CEL,CEL,CEL,0,12,CEL,CEL); }
   else if(k>0) c.drawImage(hojaL,(k%5)*CEL,Math.floor(k/5)*CEL,CEL,CEL,0,0,CEL,CEL);
+  adorno(c,nom);
   const e=o.getContext('2d');
   e.shadowColor='rgba(200,218,255,.85)'; e.shadowBlur=8; e.drawImage(a,0,0);   // halo claro: el cielo es oscuro
   return NOCHE[id]=o;
@@ -410,17 +467,19 @@ const FUERZA=['','débil','moderada','fuerte'];
 // chubasco corto no desaparezca dentro de seis horas tranquilas.
 function resumen(a,b){
   const h=D.h, val=(k,i)=>(h[k]&&h[k][i]!=null)?h[k][i]:null;
-  const r={p:0,mm:0,nieve:0,racha:0,tmin:99,tmax:-99,nub:0,con:0,bajas:0,tormenta:false,niebla:false};
+  const r={p:0,mm:0,nieve:0,racha:0,tmin:99,tmax:-99,nub:0,con:0,bajas:0,tormenta:false,niebla:false,granizo:false,helada:false,cm:0};
   let n=0;
   for(let i=a;i<b;i++){
     const p=val('precipitation',i)||0, cod=val('weather_code',i), T=val('temperature_2m',i);
     r.p=Math.max(r.p,p); r.mm+=p;
-    r.nieve=Math.max(r.nieve,val('snowfall',i)||0);
+    r.nieve=Math.max(r.nieve,val('snowfall',i)||0); r.cm+=val('snowfall',i)||0;
     r.racha=Math.max(r.racha,val('wind_gusts_10m',i)||0);
     if(T!=null){ r.tmin=Math.min(r.tmin,T); r.tmax=Math.max(r.tmax,T); }
     const c=D.nub[i]; if(c>=NUBMIN){ r.nub+=c; r.con++; }
     r.bajas+=Math.max(val('cloud_cover_low',i)||0,val('cloud_cover_mid',i)||0);
-    if(cod>=95)r.tormenta=true;
+    if(D.h.tormenta[i])r.tormenta=true;
+    if(cod===96||cod===99)r.granizo=true;
+    if(HELADA.includes(cod)&&p>=.1)r.helada=true;
     if(cod===45||cod===48)r.niebla=true;
     n++;
   }
@@ -430,18 +489,16 @@ function resumen(a,b){
 }
 // Lo que cae, si es que cae algo
 function iconoCaida(r){
-  const f=fuerza(r.p);
+  const f=fuerza(r.p), blanca=r.mm>0?r.cm/.7/r.mm:0;       // que parte de lo caido es nieve
+  if(r.granizo) return 'granizo';
   if(r.tormenta) return f>=2?'tormenta2':'tormenta1';
-  if(r.nieve>=0.05){                          // en cm por hora
-    // Open-Meteo: 1 cm de nieve son unos 0,7 mm de agua. Lo que sobra cayo como lluvia.
-    if(r.p-r.nieve*0.7>=0.3) return 'aguanieve';
-    return r.nieve>=1?'nieve2':'nieve1';
-  }
+  if(r.helada) return 'helada';
+  if(f&&blanca>=.25) return blanca<.7?'aguanieve':r.nieve>=1?'nieve2':'nieve1';
   return f?'lluvia'+f:null;
 }
 function iconoCielo(r,dia){
   const cae=iconoCaida(r);
-  if(cae&&dia&&r.nub<65){ if(cae==='lluvia1')return 'solluvia1'; if(cae==='lluvia2')return 'solluvia2'; }
+  if(cae&&dia&&r.nub<75) return cae==='lluvia1'?'solluvia1':cae==='lluvia2'?'solluvia2':'sol+'+cae;
   if(cae) return cae;
   if(r.niebla) return 'niebla';
   if(r.nub<NUBMIN) return dia?'sol':'luna';   // los mismos cortes de los grises del dibujo
@@ -471,14 +528,15 @@ function armaBloques(){
   const n=D.n, MIN=5, MAX=8, H=[];
   for(let i=0;i<n;i++){
     const r=resumen(i,i+1), v=D.nub[i];
-    H.push({t:iconoCaida(r)||r.niebla?2:v>=NUBMIN?1:0, g:v<NUBMIN?0:v<50?1:v<75?2:3, d:esDeDia(hv(i))});
+    const q=iconoCaida(r)||(r.niebla?'niebla':'');
+    H.push({t:/^(torm|gran)/.test(q)?4:/niev/.test(q)?3:q?2:v>=NUBMIN?1:0, g:v<NUBMIN?0:v<50?1:v<75?2:3, d:esDeDia(hv(i))});
   }
   const costo=function(a,b){
     const m=H[Math.floor((a+b-1)/2)], m2=H[Math.ceil((a+b-1)/2)];
-    let con=0, cae=false, q=0;
-    for(let i=a;i<b;i++){ if(H[i].t===2)cae=true; if(D.nub[i]>=NUBMIN)con++; }
-    const t=cae?2:con*2>=b-a?1:0;
-    for(let i=a;i<b;i++) q+=(H[i].t!==t?2:0)+(H[i].d!==m.d?3:0)+Math.abs(H[i].g-m.g)*.3;
+    let con=0, cae=0, q=0;
+    for(let i=a;i<b;i++){ if(H[i].t>1)cae=Math.max(cae,H[i].t); if(D.nub[i]>=NUBMIN)con++; }
+    const t=cae||(con*2>=b-a?1:0);
+    for(let i=a;i<b;i++) q+=(H[i].t!==t?(H[i].t>1&&t>1?1:2):0)+(H[i].d!==m.d?3:0)+Math.abs(H[i].g-m.g)*.3;
     if(m.t!==t||m2.t!==t)q+=20;              // lo que esta justo debajo del icono manda
     return q+(b-a-6)*(b-a-6)*.08;
   };
@@ -498,14 +556,16 @@ function armaBloques(){
   // Y que ninguno quede montado en el de al lado
   const sep=Math.min(52,PH*4.8);
   for(let i=BLOQ.length-2;i>=0;i--)BLOQ[i].x=Math.min(BLOQ[i].x,BLOQ[i+1].x-sep);
-  // Con luna solo si el icono entero cae mientras esta arriba; si basta con correrlo, se corre
+  // Con luna solo si el icono no empieza antes de que salga; si basta con correrlo, se corre
   const xt=ms=>X((ms-D.utc[0])/3600000), g=Math.min(48,PH*6*0.74)/2;
   BLOQ.forEach(function(b,i){
     if(!b.noche)return;
     const q=D.luna.find(q=>xt(q[0])<b.x+g&&xt(q[1])>b.x-g); if(!q)return;
     const x=Math.max(xt(q[0])+g,Math.min(xt(q[1])-g,b.x)), s=esDeDia(new Date(hv(0).getTime()+((x-ML)/PH-.5)*3600000));
     const cabe=(!i||x-BLOQ[i-1].x>=sep-.5)&&(i===BLOQ.length-1?x<=GW-MR-g:BLOQ[i+1].x-x>=sep-.5);
-    if(x===b.x||(!s&&cabe&&Math.abs(x-b.x)<PH*2.5)){ b.x=x; b.luna=true; }
+    // al esconderse basta con que siga arriba en el centro del icono
+    if(xt(q[0])<=b.x-g&&b.x<=xt(q[1]))b.luna=true;
+    else if(x===b.x||(!s&&cabe&&Math.abs(x-b.x)<PH*2.5)){ b.x=x; b.luna=true; }
   });
 }
 // El movimiento sale del pronostico: mas racha, mas vaiven; con tormenta, sacudida
@@ -546,7 +606,7 @@ function armaLunasDia(){
         for(const s of S){ const h=Math.hypot(s.x-x,s.y-y);
           if(h<lado/2+R-1)pisa=true; if(s.dia&&h<sol)sol=h; }
         if(naceHoy)sol+=(x-x0)*1000;           // pegada a su hora de salida
-        if(!pisa&&(!mejor||sol<mejor.q))mejor={x:x,y:y,q:sol,ms:D.utc[0]+((x-ML)/PH-.5)*3600000};
+        if(!pisa&&(!mejor||sol<mejor.q))mejor={x:x,y:y,q:sol,nub:D.nub[i],ms:D.utc[0]+((x-ML)/PH-.5)*3600000};
       }
     }
     if(mejor)LUNDIA.push(mejor);
@@ -554,7 +614,7 @@ function armaLunasDia(){
 }
 function iconosVivos(c,t){
   for(const l of LUNDIA)if(l.x>vis0-40&&l.x<vis1+40){
-    const o=iconoNoche('luna',l.ms,true); if(o)pinta(c,o,l.x,l.y+Math.sin(t/1300+l.x)*1.2,36);
+    const o=iconoNoche(l.nub<NUBMIN?'luna':l.nub<50?'lunanube1':'lunanube3',l.ms,true); if(o)pinta(c,o,l.x,l.y+Math.sin(t/1300+l.x)*1.2,36);
   }
   const lado=Math.min(48,PH*6*0.74), ys=yAlt(ALT/1000), alto=yPrec+F.prec-ys;
   c.textAlign='center'; c.textBaseline='middle';
@@ -568,9 +628,9 @@ function iconosVivos(c,t){
     const extra=b.r.tmin<=0?'copo':b.r.tmin<=3?'frio':b.r.tmax>=30?'calor':null;
     if(extra)pinta(c,extra,b.x+lado*.56,y,17);
     c.font='600 10px system-ui,sans-serif';
-    const tx=iconoCaida(b.r)?(b.r.nieve>=0.05&&b.r.p<0.1?'nieve':b.r.mm.toFixed(1)+' mm')
+    const tx=iconoCaida(b.r)?(/^nieve/.test(b.cerro)?b.r.cm.toFixed(1)+' cm':b.r.mm.toFixed(1)+' mm')
                             :Math.round(b.r.racha)+' km/h';
-    c.strokeStyle='rgba(60,32,24,.75)'; c.lineWidth=2.6; c.lineJoin='round';
+    c.strokeStyle='rgba(44,24,18,.92)'; c.lineWidth=3.4; c.lineJoin='round';
     c.strokeText(tx,b.x,yPrec+F.prec-8);
     c.fillStyle='#fff'; c.fillText(tx,b.x,yPrec+F.prec-8);
   }
@@ -952,10 +1012,16 @@ function panelPrec(c){
     const v=D.h.precipitation?D.h.precipitation[i]:null;
     if(v==null||v<=0)continue;
     const y=esc.yP(v), w=Math.max(1.6,PH*0.84), x=X(i)-w/2;
-    const g=c.createLinearGradient(x,0,x+w,0);
-    g.addColorStop(0,'rgba(120,180,255,.92)'); g.addColorStop(.35,'rgba(52,122,235,.9)');
-    g.addColorStop(1,'rgba(20,66,165,.92)');
-    c.fillStyle=g; c.fillRect(x,y,w,yPrec+F.prec-y);
+    // De abajo arriba: chubascos, lluvia pareja y nieve
+    const ch=D.h.chubascos[i], ni=Math.min(v,D.h.snowfall[i]/.7); let de=0;
+    for(const q of [[ch,'#52e6da','#0fb9ad'],[v-ch-ni,'#5c98f5','#1c49b8'],[ni,'#ffffff','#cfe2f7']]){
+      if(q[0]<.01)continue;
+      const y1=esc.yP(de), y2=esc.yP(de+=q[0]), g=c.createLinearGradient(x,0,x+w,0);
+      g.addColorStop(0,q[1]); g.addColorStop(1,q[2]); c.fillStyle=g; c.fillRect(x,y2,w,y1-y2);
+    }
+    c.strokeStyle='rgba(18,44,110,.55)'; c.lineWidth=.8; c.strokeRect(x,y,w,yPrec+F.prec-y);
+    if(HELADA.includes(D.h.weather_code[i])){ c.font='900 13px system-ui,sans-serif'; c.textAlign='center';
+      c.textBaseline='bottom'; c.fillStyle='#e2401c'; c.fillText('!',X(i),y-1); }
   }
   c.strokeStyle='#9aa7b4'; c.lineWidth=1;
   c.strokeRect(ML+.5,yPrec+.5,GW-ML-MR-1,F.prec-1);
@@ -1119,7 +1185,7 @@ function caida(c,t){
           c.beginPath(); c.arc(x,base+f,1.5+(k%3)*.5,0,7); c.fill(); c.stroke();
         }
       }
-      if(p-s*0.7>=0.05){
+      if(p-s/.7>=0.05){
         const n=Math.min(11,1+Math.round(3*Math.sqrt(p))), l=4+Math.min(9,p*1.3);
         c.strokeStyle=deNoche(X(i))?'#7fbcff':'#1f74dc'; c.lineWidth=1+Math.min(1,p/8);
         const vel=0.10+Math.min(.16,p*.02);
@@ -1132,7 +1198,7 @@ function caida(c,t){
       }
     }
     // Tormenta: un rayo corto cada tantos segundos, distinto en cada hora
-    if(de('weather_code',i)>=95){
+    if(D.h.tormenta[i]){
       const ciclo=4200+(i*733)%2600, q=(t+i*1931)%ciclo;
       if(q<260){
         const y0=yAlt(4), sem=Math.floor((t+i*1931)/ciclo);
@@ -1197,6 +1263,16 @@ function textoLuna(ms){
   const q=D.luna.find(q=>ms<=q[1]); if(!q)return '';
   return ms>=q[0]?' · luna a la vista hasta las <b>'+horaDe(q[1])+'</b>':' · la luna sale a las <b>'+horaDe(q[0])+'</b>';
 }
+function textoCae(i){
+  const h=D.h, p=(h.precipitation&&h.precipitation[i])||0, cm=h.snowfall[i], agua=Math.max(0,p-cm/.7), f=fuerza(p);
+  let t='';
+  if(cm<.05||agua>=.1)t+=' · '+(h.chubascos[i]>agua/2&&f?'chubascos ':'lluvia ')+agua.toFixed(1)+' mm'+(f&&cm<.05?' ('+FUERZA[f]+')':'');
+  if(cm>=.05)t+=' · <b>nieve '+cm.toFixed(1)+' cm</b>';
+  const cod=h.weather_code&&h.weather_code[i];
+  if(HELADA.includes(cod))t+=' · <b>lluvia helada</b>';
+  if(cod===96||cod===99)t+=' · <b>granizo</b>'; else if(h.tormenta[i])t+=' · <b>posible tormenta</b>';
+  return t;
+}
 function pintaLectura(i){
   if(!D)return;
   if(i==null)i=iAhora;
@@ -1213,9 +1289,7 @@ function pintaLectura(i){
     ' · viento <b>'+Math.round((h.wind_speed_10m&&h.wind_speed_10m[i])||0)+'</b> km/h del '+
     rumbo(h.wind_direction_10m?h.wind_direction_10m[i]:null)+
     ' (racha '+Math.round((h.wind_gusts_10m&&h.wind_gusts_10m[i])||0)+')'+
-    ' · lluvia '+(((h.precipitation&&h.precipitation[i])||0).toFixed(1))+' mm'+
-    (fuerza((h.precipitation&&h.precipitation[i])||0)?' ('+FUERZA[fuerza(h.precipitation[i])]+')':'')+
-    ((h.snowfall&&h.snowfall[i]>=0.05)?' · nieve '+h.snowfall[i].toFixed(1)+' cm':'')+
+    textoCae(i)+
     (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'')+textoLuna(i===iAhora?Date.now():D.utc[i]);
 }
 
