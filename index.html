@@ -5,10 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Clima Cerro La Silla</title>
 <meta name="description" content="Meteograma animado de cinco días para el cerro La Silla, 2294 m.">
+<script>
+/* antes de pintar nada, para que no haya un destello blanco */
+(function(){ var t=null; try{ t=localStorage.getItem('tema'); }catch(e){}
+  if(t!=='claro'&&t!=='oscuro')t=matchMedia('(prefers-color-scheme: dark)').matches?'oscuro':'claro';
+  document.documentElement.dataset.tema=t; })();
+</script>
 <style>
   :root{
+    color-scheme:light; --tarjeta:#fbfdfe; --dato:#1467a8;
     --tinta:#1d2733; --suave:#6b7785; --papel:#ffffff; --borde:#e3e9ef; --agua:#2f6fe0;
   }
+  :root[data-tema=oscuro]{
+    color-scheme:dark; --tinta:#e8eef5; --suave:#9aa8b7; --papel:#10161e; --borde:#2a3541; --agua:#7fb0ff;
+    --tarjeta:#18212b; --dato:#7cc4ff;
+  }
+  #tema{margin-left:auto;align-self:center;padding:7px 12px;font:600 12.5px system-ui,sans-serif;cursor:pointer;
+    color:var(--tinta);background:var(--tarjeta);border:1px solid var(--borde);border-radius:999px}
+  @media(max-width:600px){ header{flex-wrap:wrap} header .sub{order:3;flex-basis:100%} }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--papel);color:var(--tinta);
     font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -22,7 +36,7 @@
     padding:0 16px 10px;color:var(--suave);font-size:12px}
   #leyenda .et{font-weight:600;color:var(--tinta)}
   #leyenda i{display:inline-block;width:19px;height:10px;background:var(--g);
-    border:1px solid #d7dde3;margin-right:5px;vertical-align:-1px}
+    border:1px solid var(--borde);margin-right:5px;vertical-align:-1px}
   /* La escala de la izquierda va encima y no se mueve: si se fuera con el arrastre,
      en el celular quedarias mirando curvas sin saber de cuanto son. */
   #eje{position:absolute;left:0;top:0;pointer-events:none}
@@ -41,7 +55,7 @@
     text-transform:uppercase;color:var(--suave)}
   .tarjetas{display:flex;flex-wrap:wrap;gap:8px}
   .t{flex:1 1 92px;min-width:92px;border:1px solid var(--borde);border-left:3px solid #2f9e6b;
-    border-radius:8px;padding:8px 10px;background:#fbfdfe}
+    border-radius:8px;padding:8px 10px;background:var(--tarjeta)}
   .t .v{font-size:clamp(15px,4vw,18px);font-weight:650;line-height:1.2}
   .t .e{font-size:11px;color:var(--suave);margin-top:2px}
   .fuentep{margin:8px 0 0;font-size:11.5px;color:var(--suave);line-height:1.5}
@@ -51,7 +65,7 @@
   #llega{flex:1 1 260px;min-width:0;max-width:460px}
   #llega h3{margin:0 0 6px;font-size:15px;font-weight:650}
   #llega p{margin:0 0 10px}
-  #llega .grande b{font-size:30px;line-height:1.1;font-weight:700;color:#1467a8}
+  #llega .grande b{font-size:30px;line-height:1.1;font-weight:700;color:var(--dato)}
   #llega .eti{margin:0 0 4px;font-size:12px;color:var(--suave)}
   #llegaB{display:flex;gap:6px;align-items:flex-end;margin:0 0 10px;font-size:12px;text-align:center}
   #llegaB .b{flex:1 1 0;min-width:0}
@@ -66,6 +80,7 @@
 <header>
   <h1>Clima Cerro La Silla</h1>
   <span class="sub" id="pie">2294 m · cargando…</span>
+  <button id="tema" type="button">☾ Modo oscuro</button>
 </header>
 
 <div class="caja">
@@ -86,7 +101,7 @@
   <span><i style="--g:#2f6be0"></i>lluvia</span>
   <span><i style="--g:#25cfc2"></i>chubascos</span>
   <span><i style="--g:#f2f8ff"></i>nieve</span>
-  <span><b style="color:#e2401c">!</b> lluvia helada</span>
+  <span><b style="color:#f0532d">!</b> lluvia helada</span>
 </div>
 <div id="aviso" hidden></div>
 
@@ -118,7 +133,7 @@
 <footer>
   Cinco días, hora a hora. Promedio de tres modelos: ECMWF, GFS y CMA (las nubes, solo de los dos primeros), con la temperatura de ahora tomada del termómetro de ESO en el cerro (el punto blanco de la curva). Datos de
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-  Las bandas amarillas son las horas de luz y las azul oscuro con estrellas, la noche; la franja
+  Las bandas amarillas (verde oliva en modo oscuro) son las horas de luz y las azul oscuro con estrellas, la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
   Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. Si la luna se ve de día, va una más chica junto al sol. La franja de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
@@ -129,6 +144,13 @@
 
 <script>
 {
+// Claro u oscuro: manda lo que se elija con el boton y, si no se ha elegido, el del aparato
+const TEMAS={
+  claro:{papel:'#ffffff',tinta:'#1d2733',suave:'#6b7785',horas:'#3d4854',finde:'#e2601c',franja:'#eef1f5',
+    borde:'#dde4ea',marcas:'#c3ccd4',marco:'#9aa7b4',dia:'#e9ef7c',racha:'#5a6b7d',area:'90,107,125'},
+  oscuro:{papel:'#10161e',tinta:'#e8eef5',suave:'#9aa8b7',horas:'#c3cdd8',finde:'#ff9a5c',franja:'#1b242f',
+    borde:'#2a3541',marcas:'#46525f',marco:'#5b6875',dia:'#5d6230',racha:'#c3cfe2',area:'170,190,214'}};
+let OSC=document.documentElement.dataset.tema==='oscuro', K=TEMAS[OSC?'oscuro':'claro'];
 const $=i=>document.getElementById(i);
 
 /* ---------- datos ---------- */
@@ -407,7 +429,7 @@ const horaDe=ms=>new Date(ms+Date.parse(D.h.time[0]+':00Z')-D.utc[0]+30000).toIS
 function franjaLuna(c){
   const y=35, h=16, der=GW-MR, xt=ms=>X((ms-D.utc[0])/3600000);
   c.save(); c.font='600 11px system-ui,sans-serif'; c.textBaseline='middle';
-  c.fillStyle='#eef1f5'; c.fillRect(ML,y-h/2,der-ML,h);
+  c.fillStyle=K.franja; c.fillRect(ML,y-h/2,der-ML,h);
   for(const q of D.luna){
     const a=xt(q[0]), b=xt(q[1]), x0=Math.max(ML,a), x1=Math.min(der,b); if(x1-x0<4)continue;
     c.fillStyle='#22356b'; c.beginPath(); c.roundRect(x0,y-h/2,x1-x0,h,h/2); c.fill();
@@ -672,9 +694,9 @@ function mideGrafico(){
 // para que sigan a la vista por mucho que se corra el meteograma.
 function dibujaEje(){
   ec.clearRect(0,0,ML,GH);
-  ec.fillStyle='#ffffff'; ec.fillRect(0,0,ML,GH);
+  ec.fillStyle=K.papel; ec.fillRect(0,0,ML,GH);
   ec.font='11px system-ui,sans-serif'; ec.textBaseline='middle'; ec.textAlign='right';
-  ec.fillStyle='#6b7785';
+  ec.fillStyle=K.suave;
   for(let v=Math.ceil(esc.tmin/5)*5;esc.yT(v)>yTemp+7;v+=5) ec.fillText(v, ML-7, esc.yT(v));
   for(let k=0;k<=NA;k++) ec.fillText(String(Math.round(esc.pmax*k/NA*100)/100), ML-7,
                                      yPrec+F.prec*(1-k/NA));
@@ -684,7 +706,7 @@ function dibujaEje(){
     ec.textAlign='center'; ec.fillText(r[1],0,0); ec.restore();
   }
   ec.textAlign='right'; ec.fillText('luna',ML-7,35);
-  ec.strokeStyle='#dde4ea'; ec.lineWidth=1;
+  ec.strokeStyle=K.borde; ec.lineWidth=1;
   ec.beginPath(); ec.moveTo(ML-.5,0); ec.lineTo(ML-.5,GH); ec.stroke();
 }
 const X=i=>ML+(i+0.5)*PH;
@@ -760,18 +782,18 @@ function bandas(c){
   }
   NOX=[]; DIX=[]; let fin=ML;
   const dia0=Object.keys(SOL).map(k=>{ const a=new Date(k); a.setMinutes(SOL[k].sale); return xt(a); });
-  if(dia0.some(x=>x>ML&&x-ML<PH))franja(ML,ML+PH,'#e9ef7c');
+  if(dia0.some(x=>x>ML&&x-ML<PH))franja(ML,ML+PH,K.dia);
   for(const k in SOL){
     const s=SOL[k], a=new Date(k), b=new Date(k); a.setMinutes(s.sale); b.setMinutes(s.pone);
     if(xt(b)<=xt(a))continue;
-    franja(xt(a),xt(b),'#e9ef7c'); DIX.push([xt(a),xt(b)]);
+    franja(xt(a),xt(b),K.dia); DIX.push([xt(a),xt(b)]);
     if(xt(a)>fin+PH)NOX.push([fin,xt(a)]);
     fin=xt(b);
   }
   if(der>fin+1)NOX.push([fin,der]);
   // Estas estrellas quedan debajo de las nubes, que las tapan donde las hay
   for(const e of siembra(yPrec+5,yPrec+F.prec*.72,7))estrella(c,e.x,e.y,e.r,.8);
-  c.strokeStyle='#9aa7b4'; c.lineWidth=1;
+  c.strokeStyle=K.marco; c.lineWidth=1;
   for(let i=0;i<D.n;i++){
     if(hv(i).getHours()!==0)continue;
     const x=Math.round(X(i))+.5;
@@ -786,11 +808,11 @@ function cabecera(c){
     while(j<D.n&&hv(j).toDateString()===f.toDateString())j++;
     const x=(Math.max(ML,i?X(i):ML)+Math.min(GW-MR,X(j)))/2;
     const finde=f.getDay()===0||f.getDay()===6;
-    c.fillStyle=finde?'#e2601c':'#1d2733';
+    c.fillStyle=finde?K.finde:K.tinta;
     c.font='600 13px system-ui,sans-serif';
     const nom=DIAS[f.getDay()];
     c.fillText(nom.charAt(0).toUpperCase()+nom.slice(1), x, 1);
-    c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif';
+    c.fillStyle=K.suave; c.font='11px system-ui,sans-serif';
     c.fillText(dosd(f.getDate())+'.'+dosd(f.getMonth()+1), x, 15);
     i=j;
   }
@@ -801,7 +823,7 @@ function cabecera(c){
 function ejeHoras(c,y){
   const cada = PH>=26?1 : PH>=17?2 : PH>=10.4?3 : 6;
   const bx=X;
-  c.strokeStyle='#c3ccd4'; c.lineWidth=1;
+  c.strokeStyle=K.marcas; c.lineWidth=1;
   c.beginPath();
   for(let i=0;i<D.n;i++){
     const h=hv(i).getHours(), x=Math.round(bx(i))+.5;
@@ -816,10 +838,10 @@ function ejeHoras(c,y){
     // A medianoche, en vez del «00», el nombre del dia: al arrastrar el meteograma de
     // lado uno pierde de vista la cabecera y ya no sabe en que dia esta parado.
     if(h===0){
-      c.fillStyle='#1d2733'; c.font='600 12px system-ui,sans-serif';
+      c.fillStyle=K.tinta; c.font='600 12px system-ui,sans-serif';
       c.fillText(DIAS[f.getDay()].slice(0,3), bx(i), y+12);
     }else{
-      c.fillStyle='#3d4854'; c.font='12px system-ui,sans-serif';
+      c.fillStyle=K.horas; c.font='12px system-ui,sans-serif';
       c.fillText(dosd(h), bx(i), y+12);
     }
   }
@@ -858,12 +880,13 @@ function panelTemp(c){
     if(a<=de)return;
     c.fillStyle=b[1]; c.fillRect(ML,esc.yT(a),GW-ML-MR,esc.yT(de)-esc.yT(a)+.5);
   });
+  if(OSC){ c.fillStyle='rgba(8,14,24,.3)'; c.fillRect(ML,yTemp,GW-ML-MR,F.temp); }   // sin encandilar
   c.restore();
   c.strokeStyle='rgba(120,135,150,.45)'; c.lineWidth=1;
   for(let v=Math.ceil(esc.tmin/5)*5;esc.yT(v)>yTemp+7;v+=5){
     const y=Math.round(esc.yT(v))+.5;
     c.beginPath(); c.moveTo(ML,y); c.lineTo(GW-MR,y); c.stroke();
-    c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
+    c.fillStyle=K.suave; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
     c.textAlign='right'; c.fillText(v, ML-7, y);
     c.textAlign='left';  c.fillText(v, GW-MR+7, y);
   }
@@ -886,7 +909,9 @@ function panelTemp(c){
     for(let k=i;k<j;k++){ const v=T[k]; if(v==null)continue;
       if(v>hi){hi=v;xi=k;} if(v<lo){lo=v;xl=k;} }
     c.textAlign='center';
-    if(hi>-999){ c.fillStyle='#000'; c.fillText(Math.round(hi), X(xi), esc.yT(hi)+25); }
+    if(hi>-999){ c.fillStyle=OSC?'#fff':'#000';
+      if(OSC){ c.strokeStyle='rgba(0,0,0,.6)'; c.lineWidth=3; c.strokeText(Math.round(hi), X(xi), esc.yT(hi)+25); }
+      c.fillText(Math.round(hi), X(xi), esc.yT(hi)+25); }
     if(lo<999){  c.strokeStyle='rgba(255,255,255,.75)'; c.lineWidth=3;
       c.strokeText(Math.round(lo), Math.max(ML+14,X(xl)), esc.yT(lo)+18);
       c.fillStyle='#0b1fa8'; c.fillText(Math.round(lo), Math.max(ML+14,X(xl)), esc.yT(lo)+18); }
@@ -1023,19 +1048,19 @@ function panelPrec(c){
     if(HELADA.includes(D.h.weather_code[i])){ c.font='900 13px system-ui,sans-serif'; c.textAlign='center';
       c.textBaseline='bottom'; c.fillStyle='#e2401c'; c.fillText('!',X(i),y-1); }
   }
-  c.strokeStyle='#9aa7b4'; c.lineWidth=1;
+  c.strokeStyle=K.marco; c.lineWidth=1;
   c.strokeRect(ML+.5,yPrec+.5,GW-ML-MR-1,F.prec-1);
-  c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
+  c.fillStyle=K.suave; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
   for(let k=0;k<=NA;k++){
     const y=yPrec+F.prec*(1-k/NA);
     c.textAlign='right'; c.fillText(String(Math.round(esc.pmax*k/NA*100)/100), ML-7, y);
     c.textAlign='left';  c.fillText(String(ALTS[k]), GW-MR+7, y);
   }
   c.save(); c.translate(15,yPrec+F.prec/2); c.rotate(-Math.PI/2);
-  c.textAlign='center'; c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif';
+  c.textAlign='center'; c.fillStyle=K.suave; c.font='11px system-ui,sans-serif';
   c.fillText('lluvia (mm)',0,0); c.restore();
   c.save(); c.translate(GW-13,yPrec+F.prec/2); c.rotate(Math.PI/2);
-  c.textAlign='center'; c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif';
+  c.textAlign='center'; c.fillStyle=K.suave; c.font='11px system-ui,sans-serif';
   c.fillText('altura (km)',0,0); c.restore();
 }
 function panelViento(c){
@@ -1044,7 +1069,7 @@ function panelViento(c){
   for(let k=0;k<=4;k++){
     const v=esc.vmax*k/4, y=Math.round(esc.yV(v))+.5;
     c.beginPath(); c.moveTo(ML,y); c.lineTo(GW-MR,y); c.stroke();
-    c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
+    c.fillStyle=K.suave; c.font='11px system-ui,sans-serif'; c.textBaseline='middle';
     c.textAlign='right'; c.fillText(Math.round(v), ML-7, y);
     c.textAlign='left';  c.fillText(Math.round(v), GW-MR+7, y);
   }
@@ -1056,12 +1081,12 @@ function panelViento(c){
     for(let i=0;i<n;i++) c.lineTo(X(i),esc.yV(S[i]||0));
     c.lineTo(X(n-1),yVien+F.vien); c.closePath(); c.fillStyle=g; c.fill();
   };
-  area(R,'90,107,125',.34); area(V,'25,150,212',.75);
+  area(R,K.area,.34); area(V,'25,150,212',.75);
   if(R){
     c.beginPath(); let ab=false;
     for(let i=0;i<n;i++){ const v=R[i]; if(v==null){ab=false;continue;}
       const x=X(i),y=esc.yV(v); if(ab)c.lineTo(x,y); else {c.moveTo(x,y);ab=true;} }
-    c.strokeStyle='#5a6b7d'; c.lineWidth=1.3; c.stroke();
+    c.strokeStyle=K.racha; c.lineWidth=1.3; c.stroke();
     c.save(); const linea=new Path2D(); R.forEach((v,i)=>{ if(v!=null)linea.lineTo(X(i),esc.yV(v)); });
     recortaNoche(c); c.strokeStyle='#c3cfe2'; c.lineWidth=1.4; c.stroke(linea); c.restore();
   }
@@ -1072,17 +1097,17 @@ function panelViento(c){
     c.strokeStyle='#19bcd4'; c.lineWidth=3; c.lineJoin='round'; c.lineCap='round'; c.stroke();
   }
   c.save(); c.translate(15,yVien+F.vien/2); c.rotate(-Math.PI/2);
-  c.textAlign='center'; c.fillStyle='#6b7785'; c.font='11px system-ui,sans-serif';
+  c.textAlign='center'; c.fillStyle=K.suave; c.font='11px system-ui,sans-serif';
   c.fillText('viento (km/h)',0,0); c.restore();
 }
 function dibujaQuieto(){
   const off=document.createElement('canvas');
   off.width=gra.width; off.height=gra.height;
   const c=off.getContext('2d'); c.setTransform(DPR,0,0,DPR,0,0);
-  c.fillStyle='#ffffff'; c.fillRect(0,0,GW,GH);
+  c.fillStyle=K.papel; c.fillRect(0,0,GW,GH);
   bandas(c); cabecera(c); franjaLuna(c); panelTemp(c); ejeHoras(c,yTemp+F.temp);
   panelPrec(c); panelViento(c); ejeHoras(c,yVien+F.vien);
-  c.strokeStyle='#9aa7b4'; c.lineWidth=1;
+  c.strokeStyle=K.marco; c.lineWidth=1;
   c.strokeRect(ML+.5, yTemp+.5,   GW-ML-MR-1, F.temp-1);
   c.strokeRect(ML+.5, yVien+.5,   GW-ML-MR-1, F.vien-1);
   armaEstrellas(); armaLunasDia(); quieto=off;
@@ -1105,7 +1130,7 @@ function flechas(c,t){
     const a=(d+180)*Math.PI/180 + Math.sin(t/(700-450*w)+i*0.6)*(0.04+0.12*w);
     const L=6+5*w;                       // mas viento, flecha mas larga y mas gruesa
     c.save(); c.translate(X(i),y); c.rotate(a);
-    c.strokeStyle=colorViento(v,deNoche(X(i))); c.lineWidth=1.4+1.2*w; c.lineCap='round'; c.lineJoin='round';
+    c.strokeStyle=colorViento(v,(OSC||deNoche(X(i)))); c.lineWidth=1.4+1.2*w; c.lineCap='round'; c.lineJoin='round';
     c.beginPath(); c.moveTo(0,L); c.lineTo(0,-L); c.moveTo(-3.6,-L+4.4); c.lineTo(0,-L);
     c.lineTo(3.6,-L+4.4); c.stroke();
     c.restore();
@@ -1187,7 +1212,7 @@ function caida(c,t){
       }
       if(p-s/.7>=0.05){
         const n=Math.min(11,1+Math.round(3*Math.sqrt(p))), l=4+Math.min(9,p*1.3);
-        c.strokeStyle=deNoche(X(i))?'#7fbcff':'#1f74dc'; c.lineWidth=1+Math.min(1,p/8);
+        c.strokeStyle=(OSC||deNoche(X(i)))?'#7fbcff':'#1f74dc'; c.lineWidth=1+Math.min(1,p/8);
         const vel=0.10+Math.min(.16,p*.02);
         c.globalAlpha=.8; c.beginPath();
         for(let k=0;k<n;k++){
@@ -1239,7 +1264,7 @@ function cursor(c){
   if(cursorX==null)return;
   const i=Math.round((cursorX-ML)/PH-0.5);
   if(i<0||i>=D.n)return;
-  c.strokeStyle=deNoche(X(i))?'rgba(235,242,255,.65)':'rgba(29,39,51,.5)'; c.lineWidth=1;
+  c.strokeStyle=(OSC||deNoche(X(i)))?'rgba(235,242,255,.65)':'rgba(29,39,51,.5)'; c.lineWidth=1;
   const x=Math.round(X(i))+.5;
   c.beginPath(); c.moveTo(x,F.cab); c.lineTo(x,yVien+F.vien); c.stroke();
 }
@@ -1742,6 +1767,22 @@ scr.addEventListener('pointerdown',function(e){ arr={x:e.clientX,s:scr.scrollLef
   scr.classList.add('agarrando'); });
 addEventListener('pointerup',function(){ arr=null; scr.classList.remove('agarrando'); });
 addEventListener('pointermove',function(e){ if(arr)scr.scrollLeft=arr.s-(e.clientX-arr.x); });
+
+/* ---------- claro u oscuro ---------- */
+
+function ponTema(t){
+  OSC=t==='oscuro'; K=TEMAS[t]; document.documentElement.dataset.tema=t; quieto=null;
+  $('tema').textContent=OSC?'☀ Modo claro':'☾ Modo oscuro';
+}
+ponTema(OSC?'oscuro':'claro');
+$('tema').addEventListener('click',function(){
+  const t=OSC?'claro':'oscuro'; ponTema(t);
+  try{ localStorage.setItem('tema',t); }catch(e){}
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(e){
+  let g=null; try{ g=localStorage.getItem('tema'); }catch(x){}
+  if(!g)ponTema(e.matches?'oscuro':'claro');
+});
 
 /* ---------- arranque ---------- */
 

@@ -36,6 +36,11 @@ pisarse: cada tres horas en pantalla angosta, cada una si sobra ancho. El númer
 va en el borde de la hora, no en el centro de su columna, para que el «00» quede
 justo sobre la raya que parte los días.
 
+### Claro y oscuro
+
+Sigue el modo del celular o del computador, y el botón de arriba lo cambia y lo recuerda.
+Los colores del gráfico están en `TEMAS`; los de la página, en las variables de CSS.
+
 ### Los iconos
 
 Uno cada cinco a ocho horas, y los cortes se ponen **donde cambia el cielo**, no a horas
