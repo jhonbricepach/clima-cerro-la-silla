@@ -26,8 +26,8 @@ def pixel(lat, lon):                     # misma geometria que geoScan() de la p
     pc = math.atan(b*b/(a*a)*math.tan(phi)); cp = math.cos(pc)
     rc = b/math.sqrt(1-((a*a-b*b)/(a*a))*cp*cp)
     sx, sy, sz = h-rc*cp*math.cos(lam), -rc*cp*math.sin(lam), rc*math.sin(pc)
-    return (477.871+math.asin(-sy/math.sqrt(sx*sx+sy*sy+sz*sz))/.000112308,
-            -324.560-math.atan(sz/sx)/.000112308)
+    return (472.9+math.asin(-sy/math.sqrt(sx*sx+sy*sy+sz*sz))/0.000112,
+            -329.8-math.atan(sz/sx)/0.000112)
 
 
 G = np.array([[pixel(LAT-(j-50)*KM/110.57, LON+(i-50)*KM/(111.32*math.cos(math.radians(LAT))))

@@ -1287,10 +1287,12 @@ function lineaAhora(c,t){
   const x=X(iAhora)+(f.getMinutes()/60)*PH;      // interpolada, para que avance de verdad
   const p=0.55+0.45*Math.sin(t/650);
   c.save();
-  // borde claro y raya roja continua: se distingue de dia, de noche y sobre las nubes
+  // borde claro y raya roja gruesa a trazos: se distingue de dia, de noche y sobre las nubes
   c.beginPath(); c.moveTo(x,F.cab); c.lineTo(x,yVien+F.vien);
+  c.setLineDash([11,8]);
   c.strokeStyle='rgba(255,255,255,.8)'; c.lineWidth=6; c.stroke();
-  c.strokeStyle='#e8200c'; c.lineWidth=3.5; c.stroke();
+  c.strokeStyle='#e8200c'; c.lineWidth=4; c.stroke();
+  c.setLineDash([]);
   c.beginPath(); c.arc(x,F.cab,5.5+p*1.5,0,7);
   c.fillStyle='#e8200c'; c.fill(); c.strokeStyle='#fff'; c.lineWidth=1.8; c.stroke();
   if(puntoMedido){
@@ -1496,13 +1498,13 @@ async function esoTick(){
 // luces de las ciudades: asi el recuadro sirve a cualquier hora.
 //
 // NOAA no entrega una grilla de latitud y longitud sino la proyeccion del satelite, y
-// no publica donde cae el recorte. Estos tres numeros se midieron ajustando una elipse
-// al borde del globo en la imagen y se comprobaron contra la linea de costa; son los
-// mismos que usa lasilla-3d.
+// no publica donde cae el recorte. Estos tres numeros se midieron calzando la costa y las
+// fronteras que trae dibujadas la foto con las de Natural Earth; son los mismos en
+// clima-cerro-la-silla, laserena-3d y lasilla-3d.
 const NOAA='https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/GEOCOLOR/';
 const NOAA_LON0=-75.0;                                   // longitud bajo el satelite
 const NOAA_W0=1800, NOAA_H0=1052;                        // la franja del pie no es imagen
-const NOAA_CC=477.871, NOAA_CR=-324.560, NOAA_PX=0.000112308;
+const NOAA_CC=472.9, NOAA_CR=-329.8, NOAA_PX=0.000112;
 const REQ=6378137, RPOL=6356752.31414, SATH=42164160;
 const SAT_DLAT=1.0, SAT_DLON=1.0/Math.cos(LAT*Math.PI/180);   // recuadro de ~222 km de lado
 const SAT_BOX=[LAT-SAT_DLAT,LON-SAT_DLON,LAT+SAT_DLAT,LON+SAT_DLON];
