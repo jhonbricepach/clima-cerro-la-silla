@@ -67,7 +67,10 @@ cerrado no se dibuja la luna, y si a esa hora está bajo el horizonte el icono v
 Cuando la luna está arriba con luz de día va una segunda, más chica, al lado del sol
 (`armaLunasDia`), salvo con 75 % o más de nubes.
 
-La franja **luna**, arriba, va desde que sale hasta que se esconde, también de día
+La franja **sol**, arriba, da la salida, las horas de luz y la puesta de cada día (Open-Meteo,
+los mismos datos que pintan el día y la noche). Es luz de día, no sol sin nubes.
+
+La franja **luna**, debajo, va desde que sale hasta que se esconde, también de día
 (`lunaAlt`, serie corta del Astronomical Almanac). Nueve salidas y puestas de diciembre de
 2026 y enero de 2027 dieron lo mismo que el Observatorio Naval de EE.UU., con 1 minuto de
 diferencia como máximo. Es con horizonte plano: los cerros pueden taparla unos minutos.

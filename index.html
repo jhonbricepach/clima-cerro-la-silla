@@ -54,9 +54,11 @@
   .bloque h2{margin:0 0 8px;font-size:13px;font-weight:650;letter-spacing:.02em;
     text-transform:uppercase;color:var(--suave)}
   .tarjetas{display:flex;flex-wrap:wrap;gap:8px}
-  .t{flex:1 1 92px;min-width:92px;border:1px solid var(--borde);border-left:3px solid #2f9e6b;
+  .t{flex:1 1 140px;min-width:140px;display:flex;align-items:center;gap:9px;border:1px solid var(--borde);border-left:3px solid #2f9e6b;
     border-radius:8px;padding:8px 10px;background:var(--tarjeta)}
-  .t .v{font-size:clamp(15px,4vw,18px);font-weight:650;line-height:1.2}
+  .t svg{flex:none;width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round}
+  .t .v{white-space:nowrap;font-size:clamp(15px,4vw,18px);font-weight:650;line-height:1.2}
   .t .e{font-size:11px;color:var(--suave);margin-top:2px}
   .fuentep{margin:8px 0 0;font-size:11.5px;color:var(--suave);line-height:1.5}
   #satCaja{flex:1 1 100%}              /* a todo el ancho: foto y pronostico lado a lado */
@@ -135,7 +137,8 @@
   <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
   Las bandas amarillas (verde oliva en modo oscuro) son las horas de luz y las azul oscuro con estrellas, la noche; la franja
   marrón es el propio cerro, a 2294 m dentro de los 14 km del eje de alturas.
-  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. Si la luna se ve de día, va una más chica junto al sol. La franja de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
+  Cada icono resume entre cinco y ocho horas, cortadas donde cambia el cielo, y de noche llevan la luna en su fase de ese día, como se ve desde el hemisferio sur. Si la luna se ve de día, va una más chica junto al sol. La franja del sol dice a qué hora sale, cuántas horas de luz
+  hay y a qué hora se pone. La de la luna va desde que sale hasta que se esconde, con horizonte plano: los cerros pueden taparla unos minutos. De los iconos, arriba va el cielo; sobre el
   cerro, lo que cae o, si no cae nada, la racha máxima de viento. Las curvas, las
   barras y las nubes están donde dicen los datos; la silueta del cerro es un dibujo.
   Si cae lluvia o nieve se calcula con la temperatura y la humedad, corregidas con lo que
@@ -427,7 +430,7 @@ const lunaArriba=ms=>D.luna.some(q=>ms>=q[0]&&ms<=q[1]);
 const horaDe=ms=>new Date(ms+Date.parse(D.h.time[0]+':00Z')-D.utc[0]+30000).toISOString().slice(11,16);
 // La franja de arriba: desde que asoma la luna hasta que se esconde, con sus horas
 function franjaLuna(c){
-  const y=35, h=16, der=GW-MR, xt=ms=>X((ms-D.utc[0])/3600000);
+  const y=YLUNA, h=16, der=GW-MR, xt=ms=>X((ms-D.utc[0])/3600000);
   c.save(); c.font='600 11px system-ui,sans-serif'; c.textBaseline='middle';
   c.fillStyle=K.franja; c.fillRect(ML,y-h/2,der-ML,h);
   for(const q of D.luna){
@@ -438,6 +441,34 @@ function franjaLuna(c){
     let d=x1-6;
     if(b<=der&&d-i>32){ c.textAlign='right'; c.fillText(horaDe(q[1]),d,y+.5); d-=36; }
     if(a>=ML&&d-i>28){ c.textAlign='left'; c.fillText(horaDe(q[0]),i,y+.5); }
+  }
+  c.restore();
+}
+// La del sol: a que hora sale, cuantas horas de luz hay y a que hora se pone
+const reloj=m=>dosd(Math.floor(m/60))+':'+dosd(Math.round(m)%60);
+const luz=s=>{ const m=Math.round(s.pone-s.sale); return Math.floor(m/60)+' h '+dosd(m%60)+' min'; };
+function franjaSol(c){
+  const y=YSOL, h=16, der=GW-MR;
+  c.save(); c.font='600 11px system-ui,sans-serif'; c.textBaseline='middle';
+  c.fillStyle=K.franja; c.fillRect(ML,y-h/2,der-ML,h);
+  for(const k in SOL){
+    const s=SOL[k], xm=m=>{ const f=new Date(k); f.setMinutes(m); return X((f-hv(0))/3600000); };
+    const a=xm(s.sale), b=xm(s.pone), x0=Math.max(ML,a), x1=Math.min(der,b); if(x1-x0<4)continue;
+    c.fillStyle=OSC?'#e3b33c':'#ffcf3f'; c.beginPath(); c.roundRect(x0,y-h/2,x1-x0,h,h/2); c.fill();
+    let i=x0+6, d=x1-6;
+    if(x1-x0>22){
+      const sx=x0+h/2+1; c.fillStyle=c.strokeStyle='#d9480f'; c.lineWidth=1.4; c.lineCap='round';
+      c.beginPath(); c.arc(sx,y,3.1,0,7); c.fill(); c.beginPath();
+      for(let q=0;q<8;q++){ const u=q*Math.PI/4; c.moveTo(sx+4.7*Math.cos(u),y+4.7*Math.sin(u)); c.lineTo(sx+6.3*Math.cos(u),y+6.3*Math.sin(u)); }
+      c.stroke(); i=x0+h+4;
+    }
+    c.fillStyle='#3a2600';
+    if(b<=der&&d-i>32){ c.textAlign='right'; c.fillText(reloj(s.pone),d,y+.5); d-=34; }
+    if(a>=ML&&d-i>28){ c.textAlign='left'; c.fillText(reloj(s.sale),i,y+.5); i+=34; }
+    if(a>=ML&&b<=der){                      // si no cabe entero, va corto
+      const m=Math.round(s.pone-s.sale), t=[luz(s),Math.floor(m/60)+'h '+dosd(m%60)+'m'].find(t=>c.measureText(t).width<d-i-4);
+      if(t){ c.textAlign='center'; c.globalAlpha=.78; c.fillText(t,(i+d)/2,y+.5); c.globalAlpha=1; }
+    }
   }
   c.restore();
 }
@@ -664,7 +695,8 @@ const gra=$('grafico'), gc=gra.getContext('2d'), scr=$('scroll');
 const eje=$('eje'), ec=eje.getContext('2d');
 let PH=10, GW=0, GH=0, DPR=1;
 const ML=54, MR=46;
-const F={cab:46, ico:66, temp:240, ejeA:20, prec:200, hueco:14, vien:112, ejeB:22};
+const YSOL=36, YLUNA=55;   // las dos franjas de arriba
+const F={cab:66, ico:66, temp:240, ejeA:20, prec:200, hueco:14, vien:112, ejeB:22};
 let yTemp, yPrec, yVien;
 let quieto=null;          // el dibujo fijo, hecho una sola vez
 let esc={};
@@ -705,7 +737,7 @@ function dibujaEje(){
     ec.save(); ec.translate(15,r[0]); ec.rotate(-Math.PI/2);
     ec.textAlign='center'; ec.fillText(r[1],0,0); ec.restore();
   }
-  ec.textAlign='right'; ec.fillText('luna',ML-7,35);
+  ec.textAlign='right'; ec.fillText('sol',ML-7,YSOL); ec.fillText('luna',ML-7,YLUNA);
   ec.strokeStyle=K.borde; ec.lineWidth=1;
   ec.beginPath(); ec.moveTo(ML-.5,0); ec.lineTo(ML-.5,GH); ec.stroke();
 }
@@ -1105,7 +1137,7 @@ function dibujaQuieto(){
   off.width=gra.width; off.height=gra.height;
   const c=off.getContext('2d'); c.setTransform(DPR,0,0,DPR,0,0);
   c.fillStyle=K.papel; c.fillRect(0,0,GW,GH);
-  bandas(c); cabecera(c); franjaLuna(c); panelTemp(c); ejeHoras(c,yTemp+F.temp);
+  bandas(c); cabecera(c); franjaSol(c); franjaLuna(c); panelTemp(c); ejeHoras(c,yTemp+F.temp);
   panelPrec(c); panelViento(c); ejeHoras(c,yVien+F.vien);
   c.strokeStyle=K.marco; c.lineWidth=1;
   c.strokeRect(ML+.5, yTemp+.5,   GW-ML-MR-1, F.temp-1);
@@ -1288,6 +1320,10 @@ function textoLuna(ms){
   const q=D.luna.find(q=>ms<=q[1]); if(!q)return '';
   return ms>=q[0]?' · luna a la vista hasta las <b>'+horaDe(q[1])+'</b>':' · la luna sale a las <b>'+horaDe(q[0])+'</b>';
 }
+function textoSol(f){
+  const s=SOL[f.toDateString()];
+  return s?' · sol de <b>'+reloj(s.sale)+'</b> a <b>'+reloj(s.pone)+'</b> ('+luz(s)+')':'';
+}
 function textoCae(i){
   const h=D.h, p=(h.precipitation&&h.precipitation[i])||0, cm=h.snowfall[i], agua=Math.max(0,p-cm/.7), f=fuerza(p);
   let t='';
@@ -1315,7 +1351,7 @@ function pintaLectura(i){
     rumbo(h.wind_direction_10m?h.wind_direction_10m[i]:null)+
     ' (racha '+Math.round((h.wind_gusts_10m&&h.wind_gusts_10m[i])||0)+')'+
     textoCae(i)+
-    (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'')+textoLuna(i===iAhora?Date.now():D.utc[i]);
+    (pr!=null&&pr>=1?' · probabilidad '+Math.round(pr)+'%':'')+textoSol(f)+textoLuna(i===iAhora?Date.now():D.utc[i]);
 }
 
 /* ---------- la estacion del cerro, la que publica ESO ---------- */
@@ -1402,20 +1438,34 @@ function esoEdad(ut){
   const m=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(ut); if(!m)return null;
   return Math.round((Date.now()-Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]))/60000);
 }
-const tarj=(v,e)=>'<div class="t"><div class="v">'+v+'</div><div class="e">'+e+'</div></div>';
+// Dibujos de las tarjetas: [color, trazos] en un cuadro de 24
+const SOLI='<circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>';
+const DIB={
+  temp:['#e8503a','<path d="M14 14.2V5a2.5 2.5 0 0 0-5 0v9.2a4.3 4.3 0 1 0 5 0z"/><circle cx="11.5" cy="17.6" r="2.1" fill="currentColor"/><path d="M11.5 16V8.5M17 6h3M17 9.5h2M17 13h3"/>'],
+  hum:['#2f86e8','<path d="M12 2.8c3.6 4.5 6 7.6 6 11.1a6 6 0 0 1-12 0c0-3.5 2.4-6.6 6-11.1z" fill="currentColor" fill-opacity=".22"/><path d="M9 14.2a3.1 3.1 0 0 0 2.8 3"/>'],
+  rocio:['#1fa7a0','<path d="M8.5 3c2.2 2.8 3.6 4.6 3.6 6.7a3.6 3.6 0 0 1-7.2 0C4.900 7.6 6.300 5.800 8.500 3z" fill="currentColor" fill-opacity=".22"/><path d="M17 8.500c1.500 1.900 2.400 3.100 2.400 4.500a2.400 2.400 0 0 1-4.800 0c0-1.400.9-2.600 2.400-4.500z" fill="currentColor" fill-opacity=".22"/><path d="M3 20.500c3-2.200 6-2.200 9-.6s6 1.400 9-.6"/>'],
+  pres:['#8a63d2','<path d="M4.600 18.500a9 9 0 1 1 14.800 0z"/><path d="M12 13.500l3.800-4.600M12 7v.1M6.800 13H7M17 13h.2"/><circle cx="12" cy="13.600" r="1.500" fill="currentColor"/>'],
+  nube:['#7d8fa3','<path d="M7 18.500a4.300 4.300 0 0 1-.4-8.600 5.600 5.600 0 0 1 10.800 1.200 3.750 3.750 0 0 1-.4 7.400z" fill="currentColor" fill-opacity=".22"/>'],
+  noche:['#8c9be0','<path d="M19.500 14.600A8 8 0 0 1 9.400 4.500a8 8 0 1 0 10.100 10.100z" fill="currentColor" fill-opacity=".22"/><path d="M16.500 4v3M15 5.500h3"/>'],
+  sol:['#eb9612',SOLI],
+  alto:['#eb9612','<path d="M7 16a5 5 0 0 1 10 0" fill="currentColor" fill-opacity=".3"/><path d="M2.500 16h19M6 20h12M12 4.500v3M4.500 8.500l1.800 1.600M19.500 8.500l-1.800 1.600"/>'],
+  bajo:['#8c9be0','<path d="M2.500 10h19M7 10a5 5 0 0 0 10 0" fill="currentColor" fill-opacity=".22"/><path d="M12 17.500v4M10 19.700l2 2 2-2"/>'],
+  astro:['#d6a01c','<path d="M12 2.800l2.500 6 6.500.5-5 4.200 1.600 6.300L12 16.400l-5.600 3.400L8 13.500 3 9.300l6.500-.5z" fill="currentColor" fill-opacity=".25"/>']};
+const dib=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" style="color:'+DIB[k][0]+'">'+DIB[k][1]+'</svg>';
+const tarj=(v,e,k)=>'<div class="t">'+dib(k)+'<div><div class="v">'+v+'</div><div class="e">'+e+'</div></div></div>';
 function esoPinta(p){
   if(!p){ $('esoCaja').hidden=true; return; }
   const n=(v,d)=>v==null?'—':v.toFixed(d);
   // El pirgeometro mide la radiacion infrarroja que baja del cielo: mas negativo = mas limpio
   const cielo=p.nub==null?'':p.nub<-100?' · despejado':p.nub<-60?' · algo de nube':' · nublado';
   $('eso').innerHTML=
-    tarj(n(p.temp,1)+' °C','Temperatura')+
-    tarj(n(p.hum,0)+' %','Humedad')+
-    tarj(n(p.rocio,1)+' °C','Punto de rocío')+
-    tarj(n(p.pres,1)+' hPa','Presión')+
-    (p.nub!=null?tarj(n(p.nub,1)+' W/m²','Pirgeómetro'+cielo):'')+
-    (p.sol!=null?tarj(n(p.sol,0)+'°','Altura del Sol'):'')+
-    (p.seeing!=null?tarj(n(p.seeing,2)+'″','Seeing DIMM'):'');
+    tarj(n(p.temp,1)+' °C','Temperatura','temp')+
+    tarj(n(p.hum,0)+' %','Humedad','hum')+
+    tarj(n(p.rocio,1)+' °C','Punto de rocío','rocio')+
+    tarj(n(p.pres,1)+' hPa','Presión','pres')+
+    (p.nub!=null?tarj(n(p.nub,1)+' W/m²','Pirgeómetro'+cielo,p.nub>=-100?'nube':p.sol!=null&&p.sol<0?'noche':'sol'):'')+
+    (p.sol!=null?tarj(n(p.sol,0)+'°','Altura del Sol',p.sol<0?'bajo':'alto'):'')+
+    (p.seeing!=null?tarj(n(p.seeing,2)+'″','Seeing DIMM','astro'):'');
   const e=esoEdad(p.ut);
   const atraso=e==null?'':(e>=45?' · hace '+(e<120?e+' min':Math.round(e/60)+' h'):'');
   $('esoT').textContent='Estación de ESO en La Silla'+(p.ut?' · '+p.ut+' UT':'')+atraso+
